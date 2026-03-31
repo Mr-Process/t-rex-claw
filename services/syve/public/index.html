@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>T-Rex Claw OS - Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--neon:#00ff88;--bg:#0a0a0f;--card:rgba(10,10,15,0.85);--border:rgba(0,255,136,0.15);--text:#e0e0e0;--dim:#888}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'Space Grotesk',sans-serif;min-height:100vh;overflow-x:hidden}
+canvas#matrix{position:fixed;top:0;left:0;z-index:0;opacity:0.06}
+.app{position:relative;z-index:1;padding:2rem;max-width:1400px;margin:0 auto}
+h1{font-size:2.2rem;background:linear-gradient(135deg,var(--neon),#00cc6a);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:0.3rem}
+.sub{color:var(--dim);font-size:0.9rem;margin-bottom:2rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1.2rem;margin-bottom:2rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.5rem;backdrop-filter:blur(20px);transition:border-color 0.3s}
+.card:hover{border-color:rgba(0,255,136,0.4)}
+.card h3{color:var(--neon);font-size:0.85rem;text-transform:uppercase;letter-spacing:1px;margin-bottom:0.8rem}
+.card .val{font-size:2rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.card .lbl{color:var(--dim);font-size:0.8rem;margin-top:0.3rem}
+.sec{margin-bottom:2rem}
+.sec h2{color:var(--neon);font-size:1.1rem;margin-bottom:1rem;padding-bottom:0.5rem;border-bottom:1px solid var(--border)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:0.7rem 1rem;border-bottom:1px solid var(--border)}
+th{color:var(--neon);font-size:0.8rem;text-transform:uppercase;letter-spacing:1px}
+.ok{color:var(--neon)}.err{color:#ff4444}
+.mono{font-family:'JetBrains Mono',monospace;font-size:0.85rem}
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+<div class="app">
+<h1>T-Rex Claw OS</h1>
+<p class="sub">Production Deployment System v1.0.0</p>
+<div class="grid" id="stats">
+<div class="card"><h3>Containers</h3><div class="val">7/7</div><div class="lbl">Active</div></div>
+<div class="card"><h3>CPU</h3><div class="val" id="cpu">--</div><div class="lbl" id="cores">--</div></div>
+<div class="card"><h3>Memory</h3><div class="val" id="mem">--</div><div class="lbl" id="memtot">--</div></div>
+<div class="card"><h3>Uptime</h3><div class="val" id="up">--</div><div class="lbl">Since start</div></div>
+</div>
+<div class="sec">
+<h2>Containers</h2>
+<table><thead><tr><th>Service</th><th>Status</th><th>Port</th></tr></thead>
+<tbody>
+<tr><td class="mono">trex-traefik</td><td class="ok">Running</td><td class="mono">80, 443, 8080</td></tr>
+<tr><td class="mono">trex-syve</td><td class="ok">Running</td><td class="mono">8000</td></tr>
+<tr><td class="mono">trex-landing</td><td class="ok">Running</td><td class="mono">3000</td></tr>
+<tr><td class="mono">trex-control</td><td class="ok">Running</td><td class="mono">8081</td></tr>
+<tr><td class="mono">trex-ollama</td><td class="ok">Running</td><td class="mono">11434</td></tr>
+<tr><td class="mono">trex-qdrant</td><td class="ok">Running</td><td class="mono">6333</td></tr>
+<tr><td class="mono">trex-n8n</td><td class="ok">Running</td><td class="mono">5678</td></tr>
+</tbody></table>
+</div>
+<div class="sec">
+<h2>AI Agents</h2>
+<div class="grid" id="agents">
+<div class="card"><h3>Messaging</h3><div class="mono">qwen2.5:7b</div><div class="lbl">Natural language</div></div>
+<div class="card"><h3>Code</h3><div class="mono">deepseek-coder-v2</div><div class="lbl">Code generation</div></div>
+<div class="card"><h3>Research</h3><div class="mono">llama3:8b</div><div class="lbl">Knowledge tasks</div></div>
+<div class="card"><h3>Task</h3><div class="mono">mistral-nemo</div><div class="lbl">Planning</div></div>
+</div>
+</div>
+<div class="sec">
+<h2>Memory Systems</h2>
+<div class="grid" id="memory">
+<div class="card"><h3>LanceDB</h3><div class="val ok" id="lance">--</div><div class="lbl">Local Vector Store</div></div>
+<div class="card"><h3>Qdrant</h3><div class="val ok" id="qdrant">--</div><div class="lbl">Fast Retrieval</div></div>
+</div>
+</div>
+</div>
+<script>
+var C=document.getElementById('matrix'),x=C.getContext('2d');
+C.width=innerWidth;C.height=innerHeight;
+var cols=Math.floor(C.width/14),drops=[];for(var i=0;i<cols;i++)drops[i]=1;
+function draw(){x.fillStyle='rgba(10,10,15,0.05)';x.fillRect(0,0,C.width,C.height);
+x.fillStyle='#00ff88';x.font='12px monospace';
+for(var i=0;i<drops.length;i++){x.fillText(Math.random()>0.5?'1':'0',i*14,drops[i]*14);
+if(drops[i]*14>C.height&&Math.random()>0.975)drops[i]=0;drops[i]++}}
+setInterval(draw,50);
+function refresh(){
+fetch('/api/v1/system/stats').then(function(r){return r.json()}).then(function(d){
+document.getElementById('cpu').textContent=d.cpu_percent+'%';
+document.getElementById('cores').textContent=d.cpu_count+' cores';
+document.getElementById('mem').textContent=Math.round(d.memory.percent)+'%';
+document.getElementById('memtot').textContent=Math.round(d.memory.total/1073741824)+' GB';
+document.getElementById('up').textContent=d.uptime_formatted;
+}).catch(function(){});
+fetch('/api/v1/memory/stats').then(function(r){return r.json()}).then(function(d){
+document.getElementById('lance').textContent=d.lancedb.status.toUpperCase();
+document.getElementById('qdrant').textContent=d.qdrant.status.toUpperCase();
+}).catch(function(){});}
+refresh();setInterval(refresh,5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>T-Rex Claw OS - Control Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--neon:#00ff88;--bg:#0a0a0f;--card:rgba(10,10,15,0.85);--border:rgba(0,255,136,0.15)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:#e0e0e0;font-family:'Space Grotesk',sans-serif;min-height:100vh}
+.app{padding:2rem;max-width:1200px;margin:0 auto}
+h1{font-size:1.8rem;background:linear-gradient(135deg,var(--neon),#00cc6a);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:0.3rem}
+.sub{color:#888;margin-bottom:2rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.2rem;margin-bottom:2rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.5rem;backdrop-filter:blur(20px)}
+.card h3{color:var(--neon);font-size:0.85rem;text-transform:uppercase;letter-spacing:1px;margin-bottom:1rem}
+.svc{display:flex;justify-content:space-between;align-items:center;padding:0.6rem 0;border-bottom:1px solid var(--border)}
+.svc:last-child{border:none}
+.svc-name{font-family:'JetBrains Mono',monospace;font-size:0.85rem}
+.svc-status{color:var(--neon);font-size:0.8rem}
+.btn{background:rgba(0,255,136,0.1);border:1px solid var(--border);color:var(--neon);padding:0.3rem 0.8rem;border-radius:6px;cursor:pointer;font-size:0.75rem;font-family:'Space Grotesk',sans-serif}
+.btn:hover{background:rgba(0,255,136,0.2)}
+.log-box{background:#050508;border:1px solid var(--border);border-radius:8px;padding:1rem;font-family:'JetBrains Mono',monospace;font-size:0.8rem;height:200px;overflow-y:auto;color:#888}
+.log-box .ok{color:var(--neon)}
+.log-box .warn{color:#ffaa00}
+.log-box .err{color:#ff4444}
+.sec{margin-bottom:2rem}
+.sec h2{color:var(--neon);font-size:1.1rem;margin-bottom:1rem;padding-bottom:0.5rem;border-bottom:1px solid var(--border)}
+</style>
+</head>
+<body>
+<div class="app">
+<h1>Control Center</h1>
+<p class="sub">T-Rex Claw OS - Service Management</p>
+<div class="grid">
+<div class="card">
+<h3>Services</h3>
+<div class="svc"><span class="svc-name">trex-traefik</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
+<div class="svc"><span class="svc-name">trex-syve</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
+<div class="svc"><span class="svc-name">trex-landing</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
+<div class="svc"><span class="svc-name">trex-control</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
+<div class="svc"><span class="svc-name">trex-ollama</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
+<div class="svc"><span class="svc-name">trex-qdrant</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
+<div class="svc"><span class="svc-name">trex-n8n</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
+</div>
+<div class="card">
+<h3>Quick Actions</h3>
+<div style="display:grid;gap:0.8rem">
+<button class="btn" style="padding:0.6rem">Restart All Services</button>
+<button class="btn" style="padding:0.6rem">Run Health Check</button>
+<button class="btn" style="padding:0.6rem">Create Backup</button>
+<button class="btn" style="padding:0.6rem">View System Stats</button>
+<button class="btn" style="padding:0.6rem">Pull Latest Models</button>
+</div>
+</div>
+</div>
+<div class="sec">
+<h2>System Logs</h2>
+<div class="log-box">
+<div class="ok">[2026-03-31 10:00:00] Autolife: All 7 containers healthy</div>
+<div class="ok">[2026-03-31 09:55:00] Traefik: SSL certificate renewed</div>
+<div>[2026-03-31 09:50:00] Qdrant: Collection indexed (3.2M vectors)</div>
+<div>[2026-03-31 09:45:00] N8N: Workflow executed successfully</div>
+<div class="ok">[2026-03-31 09:30:00] System: Backup completed (2.3 GB)</div>
+<div>[2026-03-31 09:00:00] Ollama: Model qwen2.5:7b loaded</div>
+<div class="ok">[2026-03-31 08:00:00] T-Rex Claw OS started</div>
+</div>
+</div>
+</div>
+</body>
+</html>
