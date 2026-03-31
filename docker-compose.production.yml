@@ -1,0 +1,140 @@
+version: '3.8'
+
+# T-Rex Claw OS - Production Stack (7 Containers)
+
+services:
+  traefik:
+    image: traefik:v2.10
+    container_name: trex-traefik
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./data/acme:/acme
+    networks:
+      - trex-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dashboard.rule=Host(`traefik.$${DOMAIN:-localhost}`)"
+      - "traefik.http.routers.dashboard.service=api@internal"
+
+  openclaw-syve:
+    build: ./services/syve
+    container_name: trex-syve
+    restart: unless-stopped
+    ports:
+      - "$${SYVE_PORT:-8000}:8000"
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+      - LOG_LEVEL=$${LOG_LEVEL:-info}
+    depends_on:
+      - ollama
+      - qdrant
+    networks:
+      - trex-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.syve.rule=Host(`api.$${DOMAIN:-localhost}`)"
+      - "traefik.http.services.syve.loadbalancer.server.port=8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  openclaw-landing:
+    image: nginx:alpine
+    container_name: trex-landing
+    restart: unless-stopped
+    ports:
+      - "$${LANDING_PORT:-3000}:80"
+    volumes:
+      - ./services/landing/html:/usr/share/nginx/html:ro
+      - ./services/landing/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - trex-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.landing.rule=Host(`$${DOMAIN:-localhost}`)"
+      - "traefik.http.services.landing.loadbalancer.server.port=80"
+
+  openclaw-control:
+    image: nginx:alpine
+    container_name: trex-control
+    restart: unless-stopped
+    ports:
+      - "$${CONTROL_PORT:-8081}:80"
+    volumes:
+      - ./services/control/html:/usr/share/nginx/html:ro
+      - ./services/control/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - trex-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.control.rule=Host(`control.$${DOMAIN:-localhost}`)"
+      - "traefik.http.services.control.loadbalancer.server.port=80"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: trex-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - trex-network
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: trex-qdrant
+    restart: unless-stopped
+    ports:
+      - "$${QDRANT_PORT:-6333}:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - trex-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: trex-n8n
+    restart: unless-stopped
+    ports:
+      - "$${N8N_PORT:-5678}:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=$${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=$${N8N_BASIC_AUTH_PASSWORD:-changeme}
+      - WEBHOOK_URL=https://n8n.$${DOMAIN:-localhost}/
+      - TZ=$${TZ:-UTC}
+    networks:
+      - trex-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.n8n.rule=Host(`n8n.$${DOMAIN:-localhost}`)"
+      - "traefik.http.services.n8n.loadbalancer.server.port=5678"
+
+networks:
+  trex-network:
+    driver: bridge
+
+volumes:
+  ollama_data:
+  qdrant_data:
+  n8n_data:

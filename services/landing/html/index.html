@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>T-Rex Claw OS</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--neon:#00ff88;--bg:#0a0a0f;--card:rgba(10,10,15,0.8);--border:rgba(0,255,136,0.15)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:#e0e0e0;font-family:'Space Grotesk',sans-serif;min-height:100vh;overflow-x:hidden}
+canvas#bg{position:fixed;top:0;left:0;z-index:0;opacity:0.08}
+.wrap{position:relative;z-index:1}
+.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem}
+.hero h1{font-size:4rem;font-weight:700;background:linear-gradient(135deg,var(--neon),#00cc6a,#88ffbb);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:1rem;line-height:1.1}
+.hero p{color:#aaa;font-size:1.2rem;max-width:600px;margin-bottom:2rem;line-height:1.6}
+.badge{display:inline-block;background:rgba(0,255,136,0.1);border:1px solid var(--border);border-radius:20px;padding:0.4rem 1.2rem;color:var(--neon);font-size:0.85rem;margin-bottom:2rem}
+.btn{display:inline-block;background:var(--neon);color:#0a0a0f;padding:0.9rem 2.5rem;border-radius:12px;text-decoration:none;font-weight:600;font-size:1rem;transition:all 0.3s;margin:0.5rem}
+.btn:hover{transform:translateY(-2px);box-shadow:0 0 30px rgba(0,255,136,0.4)}
+.btn-outline{background:transparent;border:1px solid var(--neon);color:var(--neon)}
+.features{padding:4rem 2rem;max-width:1200px;margin:0 auto}
+.features h2{text-align:center;color:var(--neon);font-size:2rem;margin-bottom:3rem}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.5rem}
+.fcard{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:2rem;backdrop-filter:blur(20px);transition:border-color 0.3s}
+.fcard:hover{border-color:rgba(0,255,136,0.4)}
+.fcard h3{color:var(--neon);margin-bottom:0.8rem;font-size:1.2rem}
+.fcard p{color:#aaa;line-height:1.6;font-size:0.95rem}
+.ficon{font-size:2rem;margin-bottom:1rem}
+footer{text-align:center;padding:3rem;color:#555;font-size:0.85rem;border-top:1px solid var(--border)}
+code{background:rgba(0,255,136,0.1);padding:0.2rem 0.5rem;border-radius:4px;font-size:0.9rem;color:var(--neon)}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="wrap">
+<div class="hero">
+<div class="badge">v1.0.0 - Production Ready</div>
+<h1>T-Rex Claw OS</h1>
+<p>Cyberpunk production deployment system with self-healing Docker orchestration, AI-powered multi-agent routing, and vector memory.</p>
+<div>
+<a href="https://github.com/Mr-Process/t-rex-claw" class="btn">View on GitHub</a>
+<a href="#features" class="btn btn-outline">Features</a>
+</div>
+</div>
+<div class="features" id="features">
+<h2>Core Features</h2>
+<div class="fgrid">
+<div class="fcard"><div class="ficon">~</div><h3>Self-Healing Engine</h3><p>Autolife daemon monitors all 7 containers, auto-restarts failures, manages resources, and rotates logs automatically.</p></div>
+<div class="fcard"><div class="ficon">&gt;</div><h3>AI Agent Router</h3><p>Four specialized agents powered by local Ollama models: Messaging (Qwen), Code (DeepSeek), Research (Llama), Task (Mistral).</p></div>
+<div class="fcard"><div class="ficon">#</div><h3>Vector Memory</h3><p>Dual vector database system with LanceDB for local storage and Qdrant for fast similarity retrieval.</p></div>
+<div class="fcard"><div class="ficon">@</div><h3>Reverse Proxy</h3><p>Traefik v2.10 with automatic SSL via Let's Encrypt, security headers, rate limiting, and gzip compression.</p></div>
+<div class="fcard"><div class="ficon">*</div><h3>Workflow Engine</h3><p>N8N automation platform with webhook support for building complex workflows and integrations.</p></div>
+<div class="fcard"><div class="ficon">+</div><h3>One-Command Deploy</h3><p>Single install script handles everything: Docker setup, container builds, model downloads, SSL, and cron jobs.</p></div>
+</div>
+</div>
+<footer>T-Rex Claw OS - Built by Mr-Process | MIT License</footer>
+</div>
+<script>
+var c=document.getElementById('bg'),x=c.getContext('2d');
+c.width=innerWidth;c.height=innerHeight;
+var cols=Math.floor(c.width/14),d=[];for(var i=0;i<cols;i++)d[i]=1;
+function draw(){x.fillStyle='rgba(10,10,15,0.05)';x.fillRect(0,0,c.width,c.height);
+x.fillStyle='#00ff88';x.font='12px monospace';
+for(var i=0;i<d.length;i++){x.fillText(Math.random()>0.5?'1':'0',i*14,d[i]*14);
+if(d[i]*14>c.height&&Math.random()>0.975)d[i]=0;d[i]++}}
+setInterval(draw,50);
+</script>
+</body>
+</html>
