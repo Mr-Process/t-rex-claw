@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the T-Rex Claw recovery check every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+Persistent=true
+Unit=trex-autolife.service
+
+[Install]
+WantedBy=timers.target

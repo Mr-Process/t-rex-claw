@@ -1,50 +1,71 @@
-#!/bin/bash
-# T-Rex Claw OS - Health Check
-# Quick system health verification
+#!/usr/bin/env bash
+# T-Rex Claw OS 2.0 - non-invasive stack verification.
+set -Eeuo pipefail
 
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-NC='\033[0m'
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COMPOSE_FILE="$SCRIPT_DIR/docker-compose.production.yml"
+ENV_FILE="$SCRIPT_DIR/.env"
+SERVICES=(traefik openclaw-syve openclaw-landing openclaw-control ollama qdrant n8n)
+FAILURES=0
 
-SERVICES=(
-    "trex-traefik|http://localhost:8080/api/rawdata"
-    "trex-syve|http://localhost:8000/api/v1/health"
-    "trex-landing|http://localhost:3000"
-    "trex-control|http://localhost:8081"
-    "trex-ollama|http://localhost:11434/api/tags"
-    "trex-qdrant|http://localhost:6333/healthz"
-    "trex-n8n|http://localhost:5678/healthz"
-)
+compose() {
+  docker compose --project-directory "$SCRIPT_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+}
 
-echo "T-Rex Claw OS - Health Check"
-echo "============================"
-echo ""
+report() {
+  local level="$1" message="$2"
+  printf '[%s] %s\n' "$level" "$message"
+}
 
-ALL_OK=true
-for svc in "${SERVICES[@]}"; do
-    NAME=$(echo "$svc" | cut -d'|' -f1)
-    URL=$(echo "$svc" | cut -d'|' -f2)
+check_service() {
+  local service="$1" container_id state health
+  container_id="$(compose ps -q "$service" 2>/dev/null || true)"
+  if [[ -z "$container_id" ]]; then
+    report FAIL "$service has no container"
+    FAILURES=$((FAILURES + 1))
+    return
+  fi
 
-    CONTAINER_STATUS=$(docker inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null || echo "not found")
+  state="$(docker inspect --format '{{.State.Status}}' "$container_id")"
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container_id")"
+  if [[ "$state" != "running" || "$health" == "unhealthy" ]]; then
+    report FAIL "$service state=${state} health=${health}"
+    FAILURES=$((FAILURES + 1))
+  else
+    report OK "$service state=${state} health=${health}"
+  fi
+}
 
-    if [ "$CONTAINER_STATUS" = "running" ]; then
-        HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$URL" 2>/dev/null || echo "000")
-        if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 400 ]; then
-            echo -e "  ${GREEN}OK${NC}  $NAME (HTTP $HTTP_CODE)"
-        else
-            echo -e "  ${RED}WARN${NC} $NAME (container running, HTTP $HTTP_CODE)"
-        fi
-    else
-        echo -e "  ${RED}FAIL${NC} $NAME ($CONTAINER_STATUS)"
-        ALL_OK=false
-    fi
-done
+check_endpoint() {
+  local label="$1" service="$2" command="$3"
+  if compose exec -T "$service" sh -c "$command" >/dev/null 2>&1; then
+    report OK "$label endpoint responded"
+  else
+    report FAIL "$label endpoint did not respond"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
 
-echo ""
-if [ "$ALL_OK" = true ]; then
-    echo -e "${GREEN}All systems operational.${NC}"
-    exit 0
-else
-    echo -e "${RED}Some services need attention.${NC}"
+main() {
+  [[ -f "$ENV_FILE" ]] || { report FAIL "missing .env"; exit 2; }
+  command -v docker >/dev/null 2>&1 || { report FAIL "docker is unavailable"; exit 2; }
+
+  local service
+  for service in "${SERVICES[@]}"; do
+    check_service "$service"
+  done
+
+  # Internal checks run inside their private network. No database or model port
+  # is exposed on the host merely to support health verification.
+  check_endpoint "Syve" "openclaw-syve" "curl --fail --silent http://localhost:8000/api/v1/health"
+  check_endpoint "Qdrant" "qdrant" "wget --spider --quiet http://localhost:6333/healthz"
+  check_endpoint "Ollama" "ollama" "ollama list"
+
+  if (( FAILURES > 0 )); then
+    report FAIL "health check completed with ${FAILURES} failure(s)"
     exit 1
-fi
+  fi
+  report OK "all T-Rex Claw checks passed"
+}
+
+main "$@"

@@ -1,6 +1,5 @@
 api:
-  dashboard: true
-  insecure: false
+  dashboard: false
 
 entryPoints:
   web:
@@ -10,26 +9,40 @@ entryPoints:
         entryPoint:
           to: websecure
           scheme: https
+          permanent: true
   websecure:
     address: ":443"
-  dashboard:
-    address: ":8080"
 
 certificatesResolvers:
   letsencrypt:
     acme:
-      email: "${ACME_EMAIL}"
+      email: ${ACME_EMAIL}
       storage: /acme/acme.json
       httpChallenge:
         entryPoint: web
 
 providers:
   docker:
+    endpoint: unix:///var/run/docker.sock
     exposedByDefault: false
-    network: trex-network
+    network: trex-edge
   file:
     directory: /etc/traefik/dynamic
     watch: true
 
 log:
-  level: INFO
+  level: ${TRAEFIK_LOG_LEVEL:-INFO}
+  format: json
+
+accessLog:
+  format: json
+  fields:
+    defaultMode: keep
+    headers:
+      defaultMode: drop
+
+metrics:
+  prometheus:
+    addEntryPointsLabels: true
+    addRoutersLabels: true
+    addServicesLabels: true
