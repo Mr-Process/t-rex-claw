@@ -30,7 +30,7 @@ services:
   openclaw-syve:
     build:
       context: ./services/syve
-    image: trex-syve:${TREX_VERSION:-2.0.0}
+    image: trex-syve:${TREX_VERSION:-2.1.0}
     container_name: trex-syve
     restart: unless-stopped
     env_file:

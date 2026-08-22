@@ -1,14 +1,14 @@
 # T-Rex Claw OS
 
-**T-Rex Claw OS 2.0** is a local-first, production-oriented agent runtime. It pairs a bounded FastAPI orchestration service with local Ollama models, session-scoped Qdrant semantic memory, TLS ingress, workflow automation, and a health-aware recovery timer.
+**T-Rex Claw OS 2.1** is a local-first, production-oriented agent platform. It combines a bounded FastAPI orchestration runtime with Mission Control: a durable run ledger, policy-scoped agent profiles, reviewable approvals and skills, collaborative evidence rooms, governed capability packs, and secure channel-adapter foundations.
 
 > **Design principle:** T-Rex Claw uses explicit routing and bounded single-turn agent runs before adding autonomous loops. This keeps specialist behavior observable, testable, and easier to secure. [1] [2]
 
-## What changed in 2.0
+## What changed in 2.1
 
-The initial release demonstrated a useful visual stack but left important production controls as placeholders. Version 2.0 turns the Syve API into an actual validated agent runtime, removes exposed model/database ports, replaces insecure defaults, and adds test and delivery safeguards.
+The initial release demonstrated a useful visual stack but left important production controls as placeholders. Version 2.0 established the validated bounded runtime and secure deployment baseline; version 2.1 adds the durable Mission Control product layer, governed learning, collaboration records, and adapter controls.
 
-| Area | 2.0 behavior |
+| Area | 2.1 behavior |
 | --- | --- |
 | **Agent orchestration** | Typed requests, explicit or deterministic specialist routing, per-run IDs, model bounds, concurrency limits, and graceful model-provider failures. |
 | **Memory** | Durable Qdrant memory with local Ollama embeddings, opt-in writes, and mandatory session filtering on retrieval. |
@@ -16,6 +16,9 @@ The initial release demonstrated a useful visual stack but left important produc
 | **Observability** | Structured request logs plus opt-in OpenTelemetry traces for agent runs and model calls; prompt and memory content are never exported by default. [3] |
 | **Reliability** | Docker health checks, readiness checks, a systemd recovery timer, non-destructive disk cleanup, local log rotation, and integrity-checked backups. |
 | **Delivery** | Linting, tests, shell syntax checks, and Compose rendering run in GitHub Actions for changes to `main`. |
+| **Mission Control** | A browser workroom renders durable mission runs, event history, policy profiles, approvals, skill proposals, collaboration rooms, adapters, and capability packs. |
+| **Governance** | Every control-plane run receives an append-only hash-chained event history; higher-risk declared capabilities pause for a reviewable decision and action receipt. |
+| **Extensibility** | Capabilities are registered with risk and timeout metadata; packs remain staged until their integrity manifest verifies and an operator activates them. |
 
 ## Architecture
 
@@ -28,7 +31,9 @@ The initial release demonstrated a useful visual stack but left important produc
                            /          |           \
                           /           |            \
                   Landing site      Syve API       n8n
-                                    + control
+                                       ^
+                                       |
+                           Control UI reverse-proxies /api
                                       |
                        ┌──────────────┴──────────────┐
                        |       trex-internal         |
@@ -46,10 +51,10 @@ Traefik is the only public ingress. Syve, landing, control, and n8n also expose 
 | `ollama` | Local chat and embedding inference | Private network only |
 | `qdrant` | Durable vector memory | Private network only |
 | `openclaw-landing` | Static product page | `<DOMAIN>` through Traefik |
-| `openclaw-control` | Static control-center interface | `control.<DOMAIN>` through Traefik |
+| `openclaw-control` | Mission Control browser workroom with same-origin `/api/` proxy to Syve | `control.<DOMAIN>` through Traefik |
 | `n8n` | Workflow automation | `n8n.<DOMAIN>` through Traefik |
 
-> The existing control-center page is intentionally **not** an unauthenticated remote administration plane. Container restart, backup, and update actions are kept in the server-side lifecycle commands until a separately reviewed, approval-gated control plane is introduced.
+> **Control-plane boundary:** Mission Control is an authenticated orchestration surface, not a Docker host console. It never exposes direct restart, backup, shell, or update actions. Infrastructure lifecycle remains in the server-side commands; agent capabilities must be explicitly registered, policy-scoped, and approval-gated when consequential.
 
 ## Prerequisites
 
@@ -113,6 +118,15 @@ Memory is **explicit**. A client may attach up to ten memory items to a run; eac
 | `GET` | `/api/v1/system/stats` | Authenticated container host telemetry. |
 | `POST` | `/api/v1/runs` | Execute one validated, bounded agent turn. |
 | `POST` | `/api/v1/chat` | Deprecated compatibility alias for `/runs`. |
+| `GET` | `/api/v1/platform/profiles` | List enabled policy profiles, model assignments, memory namespaces, and capability scopes. |
+| `POST` | `/api/v1/platform/runs` | Start a mission-bound, ledger-backed run under a selected profile. |
+| `GET` | `/api/v1/platform/runs/{id}/events` | Replay canonical run events; `stream` provides an SSE transport for trusted API clients. |
+| `GET` | `/api/v1/platform/runs/{id}/integrity` | Verify the append-only hash chain for one run. |
+| `GET, POST` | `/api/v1/platform/approvals` | List and decide pending capability approval requests. |
+| `GET, POST` | `/api/v1/platform/skills` | Propose and review governed reusable procedures. |
+| `GET, POST` | `/api/v1/platform/rooms` | Create collaboration rooms and attach evidence artifacts. |
+| `GET, POST` | `/api/v1/platform/channels` | Stage disabled channel adapters and pair external identities. |
+| `POST` | `/api/v1/channel-ingress/{adapter_id}/messages` | HMAC-protected inbound adapter path; only enabled, paired identities are admitted. |
 
 ```bash
 curl --request POST "https://api.${DOMAIN}/api/v1/runs" \
@@ -127,6 +141,22 @@ curl --request POST "https://api.${DOMAIN}/api/v1/runs" \
 ```
 
 Each completed run returns its `run_id`, selected agent, selected model, latency, retrieved-memory count, finish reason, and response text. The service limits prompt size, concurrent runs, model output tokens, model timeout, and requests per minute through `.env`.
+
+## Mission Control workflow
+
+Open `https://control.${DOMAIN}` after the stack starts. The browser stores the operator API key only in the active tab session and sends it to the same-origin `/api/` proxy; the control nginx service forwards that path internally to Syve. In development, the UI can connect without a key only when the server does not have `API_KEY` configured. Production Syve refuses to start without an API key.
+
+A **mission** is an operator-visible goal. Starting one creates a durable run with an explicit profile, a profile-prefixed memory namespace, selected model, and append-only event history. The normal UI shows the run timeline, execution plan, selected policy, and a non-disruptive companion panel. The ledger can be independently checked through the integrity endpoint; modifying an event payload breaks its SHA-256 hash chain.
+
+| Control-plane object | Lifecycle and boundary |
+| --- | --- |
+| **Agent profile** | Binds a model, memory namespace, iteration/concurrency bounds, allowed capabilities, and approval rules. A profile cannot request a capability outside its allowlist. |
+| **Capability** | Declares a risk class, input/output contract, timeout, idempotency, and whether approval is mandatory. Built-in profiles intentionally expose only model generation and scoped memory retrieval. |
+| **Approval** | A consequential declared capability causes the run to pause in `awaiting_approval`. An owner records an approval or rejection with rationale; approval emits a receipt before bounded model execution resumes. |
+| **Skill proposal** | A reusable procedure enters `pending_review`; approval and rejection are recorded explicitly. Skills do not auto-activate model-authored procedures. |
+| **Evaluation suite** | Representative inputs, expected contract values, and simple assertions are persisted and can be re-run against the profile’s selected model. A run can also be replayed as a separate auditable run. |
+| **Channel adapter** | Starts disabled. Its configuration may reference a secret environment variable but may not store inline secrets. A public inbound request needs an HMAC signature and an active paired external identity bound to a profile. |
+| **Capability pack** | Starts staged. The manifest must identify a publisher and capability list; activation is blocked unless its canonical manifest digest matches the declared integrity value. Operators can disable or roll back a pack. |
 
 ## Operations
 

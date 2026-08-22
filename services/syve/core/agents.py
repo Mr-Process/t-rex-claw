@@ -140,10 +140,23 @@ class MultiAgentRouter:
             span.set_attribute("gen_ai.response.finish_reasons", str(payload.get("done_reason", "stop")))
             return text, str(payload.get("done_reason", "stop"))
 
-    async def execute(self, request: AgentRunRequest) -> AgentRunResponse:
-        """Run one constrained agent turn and retain only explicitly provided memory."""
+    async def execute(
+        self, request: AgentRunRequest, model_override: str | None = None
+    ) -> AgentRunResponse:
+        """Run one constrained agent turn and retain only explicitly provided memory.
+
+        ``model_override`` is supplied only by a persisted policy profile; callers
+        cannot choose arbitrary models through the public run request.
+        """
 
         agent = self.route(request.prompt, request.intent)
+        if model_override:
+            agent = AgentSpec(
+                intent=agent.intent,
+                model=model_override,
+                description=agent.description,
+                instructions=agent.instructions,
+            )
         run_id = str(uuid.uuid4())
         start = time.perf_counter()
 

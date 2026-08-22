@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "T-Rex Claw OS"
-    app_version: str = "2.0.0"
+    app_version: str = "2.1.0"
     environment: Literal["development", "staging", "production"] = "development"
     log_level: str = "INFO"
 
@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     telemetry_enabled: bool = False
     otel_exporter_otlp_endpoint: AnyHttpUrl | None = None
     capture_prompt_content: bool = False
+
+    platform_enabled: bool = True
+    platform_database_path: str = "/data/trexclaw-platform.db"
+    event_stream_poll_seconds: float = Field(default=0.5, ge=0.1, le=10.0)
+    approval_ttl_minutes: int = Field(default=30, ge=1, le=1_440)
+    max_event_payload_chars: int = Field(default=20_000, ge=512, le=100_000)
 
     @field_validator("api_key", "qdrant_api_key", "otel_exporter_otlp_endpoint", mode="before")
     @classmethod

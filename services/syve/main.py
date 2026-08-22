@@ -23,9 +23,14 @@ from fastapi.staticfiles import StaticFiles
 
 from core.agents import ModelUnavailableError
 from core.agents import router as agent_router
+from core.channel_ingress import router as channel_ingress_router
 from core.config import get_settings
+from core.event_broker import broker
 from core.memory import memory
 from core.observability import configure_telemetry
+from core.platform_routes import router as platform_router
+from core.platform_service import PlatformService
+from core.platform_store import PlatformStore
 from core.schemas import AgentRunRequest, AgentRunResponse
 from core.security import enforce_rate_limit, require_api_key
 
@@ -41,6 +46,12 @@ async def lifespan(_: FastAPI):
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     configure_telemetry(app, settings)
+    platform_store: PlatformStore | None = None
+    if settings.platform_enabled:
+        platform_store = PlatformStore(
+            settings.platform_database_path, max_event_payload_chars=settings.max_event_payload_chars
+        )
+        app.state.platform = PlatformService(platform_store, broker, agent_router, settings)
     logger.info(
         "syve_started version=%s environment=%s telemetry_enabled=%s",
         settings.app_version,
@@ -48,6 +59,8 @@ async def lifespan(_: FastAPI):
         settings.telemetry_enabled,
     )
     yield
+    if platform_store is not None:
+        platform_store.close()
     logger.info("syve_stopped")
 
 
@@ -185,4 +198,6 @@ async def chat_compatibility(
     return await run_agent(payload)
 
 
+protected.include_router(platform_router)
 app.include_router(protected)
+app.include_router(channel_ingress_router)

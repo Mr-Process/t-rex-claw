@@ -1,72 +1,140 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>T-Rex Claw OS - Control Center</title>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
-<style>
-:root{--neon:#00ff88;--bg:#0a0a0f;--card:rgba(10,10,15,0.85);--border:rgba(0,255,136,0.15)}
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:var(--bg);color:#e0e0e0;font-family:'Space Grotesk',sans-serif;min-height:100vh}
-.app{padding:2rem;max-width:1200px;margin:0 auto}
-h1{font-size:1.8rem;background:linear-gradient(135deg,var(--neon),#00cc6a);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:0.3rem}
-.sub{color:#888;margin-bottom:2rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.2rem;margin-bottom:2rem}
-.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.5rem;backdrop-filter:blur(20px)}
-.card h3{color:var(--neon);font-size:0.85rem;text-transform:uppercase;letter-spacing:1px;margin-bottom:1rem}
-.svc{display:flex;justify-content:space-between;align-items:center;padding:0.6rem 0;border-bottom:1px solid var(--border)}
-.svc:last-child{border:none}
-.svc-name{font-family:'JetBrains Mono',monospace;font-size:0.85rem}
-.svc-status{color:var(--neon);font-size:0.8rem}
-.btn{background:rgba(0,255,136,0.1);border:1px solid var(--border);color:var(--neon);padding:0.3rem 0.8rem;border-radius:6px;cursor:pointer;font-size:0.75rem;font-family:'Space Grotesk',sans-serif}
-.btn:hover{background:rgba(0,255,136,0.2)}
-.log-box{background:#050508;border:1px solid var(--border);border-radius:8px;padding:1rem;font-family:'JetBrains Mono',monospace;font-size:0.8rem;height:200px;overflow-y:auto;color:#888}
-.log-box .ok{color:var(--neon)}
-.log-box .warn{color:#ffaa00}
-.log-box .err{color:#ff4444}
-.sec{margin-bottom:2rem}
-.sec h2{color:var(--neon);font-size:1.1rem;margin-bottom:1rem;padding-bottom:0.5rem;border-bottom:1px solid var(--border)}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>T-Rex Claw · Mission Control</title>
+  <style>
+    :root {
+      --ink: #0a0d16; --panel: #121827; --panel-2: #182032; --line: #27324a;
+      --text: #edf2ff; --muted: #94a3bb; --accent: #75f3c1; --accent-2: #8ba4ff;
+      --warn: #ffc777; --danger: #ff8493; --success: #75f3c1; --shadow: 0 18px 50px rgba(0,0,0,.28);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 78% -10%, #263966 0, transparent 33%), var(--ink); color: var(--text); font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar { background: rgba(14,19,32,.9); border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; gap: 24px; }
+    .brand { padding: 2px 10px; display: flex; align-items: center; gap: 11px; }
+    .mark { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #0b1120; font-size: 19px; font-weight: 900; box-shadow: 0 0 24px rgba(117,243,193,.25); }
+    .brand strong { display: block; font-size: 15px; letter-spacing: .02em; }
+    .brand span { color: var(--muted); font-size: 11px; }
+    .environment { margin: -12px 10px 0; padding: 6px 8px; border: 1px solid rgba(117,243,193,.26); background: rgba(117,243,193,.07); color: var(--accent); border-radius: 7px; font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; }
+    .nav-label { color: #6f7c96; padding: 0 10px; text-transform: uppercase; letter-spacing: .12em; font-size: 10px; font-weight: 800; }
+    .nav { display: grid; gap: 4px; }
+    .nav button { appearance: none; width: 100%; border: 1px solid transparent; border-radius: 8px; padding: 10px; color: var(--muted); background: transparent; text-align: left; display: flex; align-items: center; gap: 10px; }
+    .nav button:hover, .nav button.active { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+    .nav .dot { color: var(--accent); font-size: 17px; line-height: 0; }
+    .connection { margin-top: auto; padding: 12px; background: rgba(24,32,50,.8); border: 1px solid var(--line); border-radius: 10px; }
+    .connection .state { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+    .led { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+    .led.ok { background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .connection button { color: var(--accent-2); background: none; border: 0; padding: 7px 0 0; font-size: 12px; }
+    .content { min-width: 0; display: grid; grid-template-rows: auto 1fr; }
+    .topbar { padding: 18px 28px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 18px; background: rgba(10,13,22,.45); backdrop-filter: blur(16px); }
+    .crumb { color: var(--muted); font-size: 12px; } .crumb strong { color: var(--text); }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .pill { border: 1px solid var(--line); color: var(--muted); padding: 6px 9px; border-radius: 999px; font-size: 11px; }
+    .btn { border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 9px 12px; font-weight: 650; }
+    .btn:hover { border-color: var(--accent-2); } .btn.primary { border-color: var(--accent); background: var(--accent); color: #071510; } .btn.danger { color: var(--danger); }
+    .workspace { padding: 28px; min-width: 0; }
+    .workroom { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(290px, .75fr); gap: 20px; align-items: start; }
+    .hero { padding: 24px; min-height: 205px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(135deg, rgba(24,32,50,.95), rgba(17,24,39,.75)); box-shadow: var(--shadow); }
+    h1 { margin: 0 0 8px; font-size: clamp(25px, 4vw, 36px); letter-spacing: -.035em; } h2 { margin: 0; font-size: 16px; } h3 { margin: 0; font-size: 13px; }
+    .hero p { max-width: 670px; color: var(--muted); margin: 0 0 20px; }
+    .meta { display: flex; gap: 8px; flex-wrap: wrap; }.tag { background: rgba(139,164,255,.12); border: 1px solid rgba(139,164,255,.2); color: #c8d2ff; border-radius: 5px; padding: 4px 7px; font-size: 11px; }
+    .section { margin-top: 22px; }.section-head { margin: 0 0 11px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }.section-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .timeline { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: rgba(18,24,39,.76); }
+    .event { display: grid; grid-template-columns: 13px 1fr auto; gap: 12px; padding: 15px; border-bottom: 1px solid rgba(39,50,74,.72); }.event:last-child { border-bottom: 0; }.event-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; background: var(--accent-2); }.event[data-kind="completed"] .event-dot,.event[data-kind="succeeded"] .event-dot { background: var(--accent); }.event[data-kind="failed"] .event-dot,.event[data-kind="rejected"] .event-dot { background: var(--danger); }.event[data-kind="approval"] .event-dot { background: var(--warn); }
+    .event-title { font-weight: 700; }.event-detail { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }.event-time { color: #70809c; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+    .sidecard { border: 1px solid var(--line); border-radius: 13px; background: rgba(18,24,39,.84); overflow: hidden; }.sidecard + .sidecard { margin-top: 14px; }.sidecard header { padding: 14px 15px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }.sidecard .body { padding: 14px 15px; }
+    .plan-step { display: grid; grid-template-columns: 20px 1fr; gap: 9px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }.step-no { height: 20px; border: 1px solid var(--line); color: var(--accent); border-radius: 50%; display: grid; place-items: center; font: 10px ui-monospace, monospace; }.plan-step.active { color: var(--text); }.plan-step.active .step-no { background: var(--accent); color: #071510; border-color: var(--accent); }
+    .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }.metric { background: rgba(255,255,255,.025); border: 1px solid rgba(39,50,74,.8); padding: 10px; border-radius: 8px; }.metric b { display: block; font-size: 18px; }.metric span { color: var(--muted); font-size: 11px; }
+    .empty { color: var(--muted); border: 1px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; }.empty strong { color: var(--text); display: block; margin-bottom: 4px; }
+    .list { display: grid; gap: 8px; }.item { padding: 11px; border: 1px solid var(--line); background: rgba(255,255,255,.018); border-radius: 8px; }.item:hover { border-color: rgba(139,164,255,.65); }.item-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }.item small { color: var(--muted); display: block; margin-top: 4px; }.status { border-radius: 999px; padding: 3px 7px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; background: rgba(148,163,187,.12); color: var(--muted); }.status.succeeded,.status.active,.status.approved { color: var(--accent); background: rgba(117,243,193,.1); }.status.awaiting_approval,.status.pending { color: var(--warn); background: rgba(255,199,119,.1); }.status.failed,.status.rejected,.status.cancelled { color: var(--danger); background: rgba(255,132,147,.1); }
+    .full-view { max-width: 1160px; }.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }.entity { border: 1px solid var(--line); border-radius: 11px; background: rgba(18,24,39,.84); padding: 15px; min-height: 130px; }.entity p { margin: 7px 0; color: var(--muted); font-size: 12px; }.entity footer { border-top: 1px solid rgba(39,50,74,.75); margin-top: 12px; padding-top: 10px; color: #aab8ce; font: 11px ui-monospace, monospace; overflow-wrap: anywhere; }
+    .modal { position: fixed; inset: 0; background: rgba(3,6,12,.7); backdrop-filter: blur(7px); display: none; place-items: center; z-index: 10; padding: 18px; }.modal.open { display: grid; }.dialog { width: min(560px, 100%); max-height: 92vh; overflow: auto; background: #111827; border: 1px solid #35425d; border-radius: 14px; box-shadow: var(--shadow); padding: 20px; }.dialog h2 { font-size: 19px; margin-bottom: 4px; }.dialog > p { color: var(--muted); font-size: 12px; margin: 0 0 18px; }.form { display: grid; gap: 12px; }.form label { display: grid; gap: 6px; color: #aab8ce; font-size: 12px; font-weight: 650; }.form input,.form textarea,.form select { width: 100%; background: #0c1220; border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 10px; outline: none; }.form textarea { min-height: 110px; resize: vertical; }.form input:focus,.form textarea:focus,.form select:focus { border-color: var(--accent-2); }.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }.toast { position: fixed; bottom: 18px; right: 18px; max-width: 420px; background: #202a40; border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 11px 13px; border-radius: 8px; box-shadow: var(--shadow); color: var(--text); display: none; z-index: 12; }.toast.error { border-left-color: var(--danger); }.toast.show { display: block; }
+    .hide { display: none !important; }.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }.muted { color: var(--muted); }.click { cursor: pointer; }
+    @media (max-width: 940px) { .shell { grid-template-columns: 1fr; }.sidebar { display: none; }.workroom { grid-template-columns: 1fr; }.workspace { padding: 18px; }.topbar { padding: 14px 18px; }.top-actions .pill { display: none; } }
+  </style>
 </head>
 <body>
-<div class="app">
-<h1>Control Center</h1>
-<p class="sub">T-Rex Claw OS - Service Management</p>
-<div class="grid">
-<div class="card">
-<h3>Services</h3>
-<div class="svc"><span class="svc-name">trex-traefik</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
-<div class="svc"><span class="svc-name">trex-syve</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
-<div class="svc"><span class="svc-name">trex-landing</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
-<div class="svc"><span class="svc-name">trex-control</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
-<div class="svc"><span class="svc-name">trex-ollama</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
-<div class="svc"><span class="svc-name">trex-qdrant</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
-<div class="svc"><span class="svc-name">trex-n8n</span><span class="svc-status">Running</span><button class="btn">Restart</button></div>
-</div>
-<div class="card">
-<h3>Quick Actions</h3>
-<div style="display:grid;gap:0.8rem">
-<button class="btn" style="padding:0.6rem">Restart All Services</button>
-<button class="btn" style="padding:0.6rem">Run Health Check</button>
-<button class="btn" style="padding:0.6rem">Create Backup</button>
-<button class="btn" style="padding:0.6rem">View System Stats</button>
-<button class="btn" style="padding:0.6rem">Pull Latest Models</button>
-</div>
-</div>
-</div>
-<div class="sec">
-<h2>System Logs</h2>
-<div class="log-box">
-<div class="ok">[2026-03-31 10:00:00] Autolife: All 7 containers healthy</div>
-<div class="ok">[2026-03-31 09:55:00] Traefik: SSL certificate renewed</div>
-<div>[2026-03-31 09:50:00] Qdrant: Collection indexed (3.2M vectors)</div>
-<div>[2026-03-31 09:45:00] N8N: Workflow executed successfully</div>
-<div class="ok">[2026-03-31 09:30:00] System: Backup completed (2.3 GB)</div>
-<div>[2026-03-31 09:00:00] Ollama: Model qwen2.5:7b loaded</div>
-<div class="ok">[2026-03-31 08:00:00] T-Rex Claw OS started</div>
-</div>
-</div>
-</div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="mark">T</div><div><strong>T-Rex Claw</strong><span>MISSION CONTROL</span></div></div>
+      <div class="environment">Local · protected</div>
+      <div><div class="nav-label">Control plane</div><nav class="nav" id="nav">
+        <button class="active" data-view="mission"><span class="dot">•</span> Mission workroom</button>
+        <button data-view="missions"><span class="dot">·</span> Mission archive</button>
+        <button data-view="approvals"><span class="dot">·</span> Approval inbox</button>
+        <button data-view="profiles"><span class="dot">·</span> Agent profiles</button>
+        <button data-view="skills"><span class="dot">·</span> Skill workshop</button>
+        <button data-view="rooms"><span class="dot">·</span> Collaboration rooms</button>
+        <button data-view="channels"><span class="dot">·</span> Channel adapters</button>
+        <button data-view="packs"><span class="dot">·</span> Capability packs</button>
+      </nav></div>
+      <div class="connection"><div class="state"><span class="led" id="led"></span><span id="connectionText">Authentication required</span></div><button id="connectBtn">Configure local access</button></div>
+    </aside>
+    <main class="content">
+      <header class="topbar"><div><div class="crumb">T-Rex Claw / <strong id="viewTitle">Mission workroom</strong></div></div><div class="top-actions"><span class="pill" id="runState">No active run</span><button class="btn" id="refreshBtn">Refresh</button><button class="btn primary" id="newMissionBtn">New mission</button></div></header>
+      <div class="workspace"><section id="view-mission" class="view"><div class="workroom"><div><article class="hero"><h1 id="heroTitle">Command a bounded agent mission.</h1><p id="heroDescription">Every mission is policy-scoped, append-only audited, and visible as evidence rather than hidden chatbot activity.</p><div class="meta"><span class="tag">Local-first</span><span class="tag">Hash-chained ledger</span><span class="tag">Human approval gates</span></div></article><section class="section"><div class="section-head"><div><h2>Activity timeline</h2><p>Persistent execution events for the selected mission run.</p></div><button class="btn" id="verifyBtn">Verify ledger</button></div><div class="timeline" id="timeline"><div class="empty"><strong>Nothing is executing.</strong>Start a mission to create a durable run ledger and operator-visible timeline.</div></div></section></div><aside><section class="sidecard"><header><h3>Run overview</h3><span class="status" id="activeStatus">idle</span></header><div class="body"><div class="metric-grid"><div class="metric"><b id="metricAgent">—</b><span>Agent profile</span></div><div class="metric"><b id="metricModel">—</b><span>Selected model</span></div><div class="metric"><b id="metricEvents">0</b><span>Ledger events</span></div><div class="metric"><b id="metricIntegrity">—</b><span>Integrity</span></div></div></div></section><section class="sidecard"><header><h3>Execution plan</h3><span class="muted mono" id="runIdLabel">—</span></header><div class="body" id="plan"><div class="plan-step active"><span class="step-no">1</span><span>Validate profile, memory scope, and capability policy.</span></div><div class="plan-step"><span class="step-no">2</span><span>Run local model with bounded context and retrieval.</span></div><div class="plan-step"><span class="step-no">3</span><span>Record result, evidence, and any review request.</span></div></div></section><section class="sidecard"><header><h3>Companion</h3><span class="muted">Read-only</span></header><div class="body"><p class="muted" id="companion">Select a run and ask the local operator to interpret its evidence without altering the active agent context.</p></div></section></aside></div></section>
+      <section id="view-archive" class="view hide"><div class="full-view"><div class="section-head"><div><h1>Mission archive</h1><p>Durable goals and their linked execution history.</p></div></div><div class="list" id="missionsList"></div></div></section>
+      <section id="view-approvals" class="view hide"><div class="full-view"><div class="section-head"><div><h1>Approval inbox</h1><p>Consequential capability requests remain paused until an owner decides.</p></div></div><div class="list" id="approvalsList"></div></div></section>
+      <section id="view-profiles" class="view hide"><div class="full-view"><div class="section-head"><div><h1>Agent profiles</h1><p>Profiles bind model choice, memory namespace, execution limits, and capability scope.</p></div></div><div class="grid" id="profilesGrid"></div><div class="section"><h2>Capability registry</h2><div class="grid" id="capabilitiesGrid"></div></div></div></section>
+      <section id="view-skills" class="view hide"><div class="full-view"><div class="section-head"><div><h1>Skill workshop</h1><p>Agents may draft reusable procedures; only a reviewed proposal can become approved institutional knowledge.</p></div><button class="btn" id="newSkillBtn">Draft skill</button></div><div class="list" id="skillsList"></div></div></section>
+      <section id="view-rooms" class="view hide"><div class="full-view"><div class="section-head"><div><h1>Collaboration rooms</h1><p>Keep mission evidence, plans, sources, results, and review artifacts together.</p></div><button class="btn" id="newRoomBtn">Create room</button></div><div class="grid" id="roomsGrid"></div></div></section>
+      <section id="view-channels" class="view hide"><div class="full-view"><div class="section-head"><div><h1>Channel adapters</h1><p>Adapters start disabled, reject inline secrets, and require an explicitly activated external identity.</p></div></div><div class="grid" id="channelsGrid"></div></div></section>
+      <section id="view-packs" class="view hide"><div class="full-view"><div class="section-head"><div><h1>Capability packs</h1><p>Only integrity-verified, staged manifests may be activated; every pack can be disabled or rolled back.</p></div></div><div class="grid" id="packsGrid"></div></div></section>
+      </div>
+    </main>
+  </div>
+  <div class="modal" id="accessModal"><div class="dialog"><h2>Connect Mission Control</h2><p>Enter the local API key when this deployment requires one. It is stored only in this browser tab session and is sent as a bearer credential to the local control plane.</p><form class="form" id="accessForm"><label>Local API key<input type="password" id="apiKeyInput" autocomplete="current-password" placeholder="Required when API authentication is configured"></label><div class="dialog-actions"><button class="btn" type="button" data-close="accessModal">Cancel</button><button class="btn primary" type="submit">Connect</button></div></form></div></div>
+  <div class="modal" id="missionModal"><div class="dialog"><h2>Start a mission</h2><p>Choose an explicit policy profile. The requested capabilities are verified before execution; higher-risk actions wait in the approval inbox.</p><form class="form" id="missionForm"><label>Mission title<input id="missionTitleInput" required minlength="3" maxlength="160" placeholder="e.g. Produce a safe release plan"></label><label>Goal<textarea id="missionGoalInput" required maxlength="12000" placeholder="Describe the desired outcome and constraints."></textarea></label><label>Policy profile<select id="profileInput"></select></label><label>Intent<select id="intentInput"><option value="auto">Automatic route</option><option value="task">Task planning</option><option value="research">Research</option><option value="code">Code</option><option value="messaging">Messaging</option></select></label><div class="dialog-actions"><button class="btn" type="button" data-close="missionModal">Cancel</button><button class="btn primary" type="submit">Launch mission</button></div></form></div></div>
+  <div class="modal" id="skillModal"><div class="dialog"><h2>Draft a skill proposal</h2><p>Procedures are stored as pending review. Approval remains a governance decision, not an automatic model action.</p><form class="form" id="skillForm"><label>Profile<select id="skillProfileInput"></select></label><label>Skill name<input id="skillNameInput" required pattern="[a-z][a-z0-9-]{2,79}" placeholder="release-review"></label><label>Description<input id="skillDescriptionInput" required minlength="3" maxlength="500"></label><label>Procedure content<textarea id="skillContentInput" required minlength="20" placeholder="Write the complete, auditable procedure."></textarea></label><div class="dialog-actions"><button class="btn" type="button" data-close="skillModal">Cancel</button><button class="btn primary" type="submit">Submit for review</button></div></form></div></div>
+  <div class="modal" id="roomModal"><div class="dialog"><h2>Create a collaboration room</h2><p>Rooms provide a durable home for mission evidence and human-agent decision history.</p><form class="form" id="roomForm"><label>Name<input id="roomNameInput" required minlength="3" maxlength="100" placeholder="release-2026-08"></label><label>Description<textarea id="roomDescriptionInput" required minlength="3" maxlength="500"></textarea></label><div class="dialog-actions"><button class="btn" type="button" data-close="roomModal">Cancel</button><button class="btn primary" type="submit">Create room</button></div></form></div></div>
+  <div class="toast" id="toast"></div>
+  <script>
+    const state = { key: sessionStorage.getItem('trex-api-key') || '', profiles: [], activeRun: sessionStorage.getItem('trex-active-run') || '', poll: null };
+    const $ = id => document.getElementById(id);
+    const api = async (path, options = {}) => {
+      if (!state.key) throw new Error('Connect Mission Control with a local API key first.');
+      const response = await fetch('/api/v1' + path, { ...options, headers: { 'Authorization': 'Bearer ' + state.key, 'Content-Type': 'application/json', ...(options.headers || {}) } });
+      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail || ('Request failed (' + response.status + ')')); }
+      return response.status === 204 ? null : response.json();
+    };
+    const escape = value => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    const toast = (text, error = false) => { const el = $('toast'); el.textContent = text; el.className = 'toast show' + (error ? ' error' : ''); window.clearTimeout(el.timer); el.timer = setTimeout(() => el.className = 'toast', 4200); };
+    const openModal = id => $(id).classList.add('open'); const closeModal = id => $(id).classList.remove('open');
+    const formatTime = value => value ? new Date(value).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—';
+    const statusClass = value => String(value || '').replace(/\./g, ' ').replace(/_/g, ' ');
+    const updateConnection = ok => { $('led').classList.toggle('ok', ok); $('connectionText').textContent = ok ? 'Local control plane connected' : 'Authentication required'; $('connectBtn').textContent = ok ? 'Change local access' : 'Configure local access'; };
+    function showView(view) { document.querySelectorAll('.nav button').forEach(button => button.classList.toggle('active', button.dataset.view === view)); document.querySelectorAll('.view').forEach(section => section.classList.add('hide')); const target = view === 'missions' ? 'archive' : view; $('view-' + target).classList.remove('hide'); $('viewTitle').textContent = document.querySelector('[data-view="' + view + '"]').textContent.trim(); refresh(view); }
+    async function refresh(view = 'mission') { if (!state.key) return; try { updateConnection(true); const profiles = await api('/platform/profiles'); state.profiles = profiles; fillProfileSelects(); if (view === 'mission') await loadActiveRun(); if (view === 'missions') renderMissions(await api('/platform/missions')); if (view === 'approvals') renderApprovals(await api('/platform/approvals')); if (view === 'profiles') { renderProfiles(profiles); renderCapabilities(await api('/platform/capabilities')); } if (view === 'skills') renderSkills(await api('/platform/skills')); if (view === 'rooms') renderRooms(await api('/platform/rooms')); if (view === 'channels') renderChannels(await api('/platform/channels')); if (view === 'packs') renderPacks(await api('/platform/capability-packs')); } catch (error) { updateConnection(false); toast(error.message, true); } }
+    function fillProfileSelects() { const options = state.profiles.map(profile => '<option value="' + escape(profile.id) + '">' + escape(profile.name) + ' · ' + escape(profile.execution_profile) + '</option>').join(''); $('profileInput').innerHTML = options; $('skillProfileInput').innerHTML = options; }
+    async function loadActiveRun() { if (!state.activeRun) return renderActiveRun(null, []); const run = await api('/platform/runs/' + state.activeRun); const events = await api('/platform/runs/' + state.activeRun + '/events'); renderActiveRun(run, events); }
+    function renderActiveRun(run, events) { $('metricEvents').textContent = events.length; if (!run) { $('activeStatus').textContent = 'idle'; $('runState').textContent = 'No active run'; $('metricAgent').textContent = '—'; $('metricModel').textContent = '—'; $('metricIntegrity').textContent = '—'; $('runIdLabel').textContent = '—'; $('timeline').innerHTML = '<div class="empty"><strong>Nothing is executing.</strong>Start a mission to create a durable run ledger and operator-visible timeline.</div>'; return; } $('heroTitle').textContent = run.request.prompt.slice(0, 100); $('heroDescription').textContent = 'Mission run ' + run.id + ' is ' + run.status.replace(/_/g, ' ') + '. The event ledger is the canonical explanation of this work.'; $('activeStatus').textContent = run.status.replace(/_/g, ' '); $('activeStatus').className = 'status ' + statusClass(run.status); $('runState').textContent = run.status.replace(/_/g, ' '); $('metricAgent').textContent = run.profile_id; $('metricModel').textContent = run.selected_model; $('runIdLabel').textContent = run.id.slice(0, 8); $('timeline').innerHTML = events.length ? events.map(event => '<article class="event" data-kind="' + escape(event.event_type.split('.').pop()) + '"><span class="event-dot"></span><div><div class="event-title">' + escape(event.event_type.replace(/\./g, ' · ')) + '</div><div class="event-detail">' + escape(JSON.stringify(event.payload)) + '</div></div><time class="event-time">' + formatTime(event.created_at) + '</time></article>').join('') : '<div class="empty">Ledger is being initialized.</div>'; }
+    function renderMissions(items) { $('missionsList').innerHTML = items.length ? items.map(item => '<article class="item click" onclick="selectMission(\'' + item.id + '\')"><div class="item-top"><strong>' + escape(item.title) + '</strong><span class="status ' + statusClass(item.status) + '">' + escape(item.status) + '</span></div><small>' + escape(item.goal) + '</small></article>').join('') : '<div class="empty"><strong>No missions yet.</strong>Launch a bounded mission from the workroom.</div>'; }
+    window.selectMission = async id => { const missions = await api('/platform/missions'); const mission = missions.find(item => item.id === id); if (mission) { $('heroTitle').textContent = mission.title; $('heroDescription').textContent = mission.goal; showView('mission'); } };
+    function renderApprovals(items) { $('approvalsList').innerHTML = items.length ? items.map(item => '<article class="item"><div class="item-top"><strong>' + escape(item.capability_id) + '</strong><span class="status ' + statusClass(item.status) + '">' + escape(item.status) + '</span></div><small>' + escape(item.reason) + ' · expires ' + formatTime(item.expires_at) + '</small>' + (item.status === 'pending' ? '<div class="dialog-actions"><button class="btn danger" onclick="decideApproval(\'' + item.id + '\',\'rejected\')">Reject</button><button class="btn primary" onclick="decideApproval(\'' + item.id + '\',\'approved\')">Approve</button></div>' : '') + '</article>').join('') : '<div class="empty"><strong>Approval inbox is clear.</strong>High-risk capabilities will appear here before they execute.</div>'; }
+    window.decideApproval = async (id, decision) => { const reason = window.prompt('Record the decision rationale:', decision === 'approved' ? 'Owner reviewed impact and approved.' : 'Owner rejected this action.'); if (!reason) return; try { const run = await api('/platform/approvals/' + id + '/decision', {method:'POST', body:JSON.stringify({decision, reason})}); state.activeRun = run.id; sessionStorage.setItem('trex-active-run', run.id); toast('Decision recorded.'); refresh('approvals'); } catch (error) { toast(error.message, true); } };
+    function renderProfiles(items) { $('profilesGrid').innerHTML = items.map(item => '<article class="entity"><div class="item-top"><strong>' + escape(item.name) + '</strong><span class="status ' + (item.enabled ? 'active' : 'cancelled') + '">' + (item.enabled ? 'enabled' : 'disabled') + '</span></div><p>' + escape(item.description) + '</p><footer>model: ' + escape(item.model) + '<br>scope: ' + escape(item.allowed_capabilities.join(', ') || 'none') + '</footer></article>').join(''); }
+    function renderCapabilities(items) { $('capabilitiesGrid').innerHTML = items.map(item => '<article class="entity"><div class="item-top"><strong>' + escape(item.name) + '</strong><span class="status ' + (item.risk_class === 'read' ? 'active' : 'pending') + '">' + escape(item.risk_class) + '</span></div><p>' + escape(item.description) + '</p><footer>' + (item.requires_approval ? 'approval required' : 'policy scoped') + ' · ' + item.timeout_seconds + 's timeout</footer></article>').join(''); }
+    function renderSkills(items) { $('skillsList').innerHTML = items.length ? items.map(item => '<article class="item"><div class="item-top"><strong>' + escape(item.name) + ' <span class="muted mono">v' + item.version + '</span></strong><span class="status ' + statusClass(item.status) + '">' + escape(item.status) + '</span></div><small>' + escape(item.description) + '</small><small class="mono">profile: ' + escape(item.profile_id) + ' · capabilities: ' + escape(item.declared_capabilities.join(', ') || 'none') + '</small>' + (item.status === 'pending_review' ? '<div class="dialog-actions"><button class="btn danger" onclick="decideSkill(\'' + item.id + '\',\'rejected\')">Reject</button><button class="btn primary" onclick="decideSkill(\'' + item.id + '\',\'approved\')">Approve</button></div>' : '') + '</article>').join('') : '<div class="empty"><strong>No proposed skills.</strong>Draft a procedure, test it, and submit it for review.</div>'; }
+    window.decideSkill = async (id, decision) => { const reason = window.prompt('Record the review rationale:', 'Reviewed by owner.'); if (!reason) return; try { await api('/platform/skills/' + id + '/decision', {method:'POST', body:JSON.stringify({decision, reason})}); toast('Skill decision recorded.'); refresh('skills'); } catch(error) { toast(error.message, true); } };
+    function renderRooms(items) { $('roomsGrid').innerHTML = items.length ? items.map(item => '<article class="entity"><strong>' + escape(item.name) + '</strong><p>' + escape(item.description) + '</p><footer>' + (item.mission_id ? 'mission: ' + escape(item.mission_id) : 'unlinked room') + '</footer></article>').join('') : '<div class="empty"><strong>No collaboration rooms.</strong>Create a mission room to keep evidence and decisions together.</div>'; }
+    function renderChannels(items) { $('channelsGrid').innerHTML = items.length ? items.map(item => '<article class="entity"><div class="item-top"><strong>' + escape(item.name) + '</strong><span class="status ' + (item.enabled ? 'active' : 'cancelled') + '">' + (item.enabled ? 'enabled' : 'disabled') + '</span></div><p>Type: ' + escape(item.adapter_type) + '. Secrets must be environment references and identity pairing is required.</p><footer><button class="btn" onclick="toggleChannel(\'' + item.id + '\',' + (!item.enabled) + ')">' + (item.enabled ? 'Disable' : 'Enable') + '</button></footer></article>').join('') : '<div class="empty"><strong>No adapters configured.</strong>Channels remain disabled until an operator registers and activates them.</div>'; }
+    window.toggleChannel = async (id, enable) => { try { await api('/platform/channels/' + id + '/' + (enable ? 'enable' : 'disable'), {method:'POST'}); refresh('channels'); } catch(error) { toast(error.message, true); } };
+    function renderPacks(items) { $('packsGrid').innerHTML = items.length ? items.map(item => '<article class="entity"><div class="item-top"><strong>' + escape(item.name) + ' <span class="muted mono">' + escape(item.version) + '</span></strong><span class="status ' + statusClass(item.activation_status) + '">' + escape(item.activation_status) + '</span></div><p>Verification: <b>' + escape(item.verification_status) + '</b>. Source: ' + escape(item.source) + '</p><footer>' + (item.activation_status !== 'active' && item.verification_status === 'verified' ? '<button class="btn primary" onclick="decidePack(\'' + item.id + '\',\'activate\')">Activate</button>' : '') + (item.activation_status === 'active' ? '<button class="btn danger" onclick="decidePack(\'' + item.id + '\',\'rollback\')">Rollback</button>' : '') + '</footer></article>').join('') : '<div class="empty"><strong>No staged packs.</strong>Capability extensions are governed manifests, not auto-installed code.</div>'; }
+    window.decidePack = async (id, decision) => { try { await api('/platform/capability-packs/' + id + '/decision', {method:'POST', body:JSON.stringify({decision})}); refresh('packs'); } catch(error) { toast(error.message, true); } };
+    $('nav').addEventListener('click', event => { const button = event.target.closest('button[data-view]'); if (button) showView(button.dataset.view); }); $('connectBtn').onclick = () => openModal('accessModal'); $('newMissionBtn').onclick = () => state.key ? openModal('missionModal') : openModal('accessModal'); $('newSkillBtn').onclick = () => openModal('skillModal'); $('newRoomBtn').onclick = () => openModal('roomModal'); $('refreshBtn').onclick = () => refresh(document.querySelector('.nav button.active').dataset.view); $('verifyBtn').onclick = async () => { if (!state.activeRun) return toast('Select or launch a run first.', true); try { const result = await api('/platform/runs/' + state.activeRun + '/integrity'); $('metricIntegrity').textContent = result.valid ? 'valid' : 'invalid'; toast(result.valid ? 'Ledger hash chain is valid.' : 'Ledger integrity failed.', !result.valid); } catch(error) { toast(error.message, true); } };
+    document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => closeModal(button.dataset.close)); document.querySelectorAll('.modal').forEach(modal => modal.addEventListener('click', event => { if (event.target === modal) closeModal(modal.id); }));
+    $('accessForm').onsubmit = async event => { event.preventDefault(); state.key = $('apiKeyInput').value.trim(); sessionStorage.setItem('trex-api-key', state.key); try { await refresh(); closeModal('accessModal'); toast('Mission Control connected.'); } catch(error) { toast(error.message, true); } };
+    $('missionForm').onsubmit = async event => { event.preventDefault(); try { const payload = {prompt:$('missionGoalInput').value.trim(), session_id:crypto.randomUUID(), mission_title:$('missionTitleInput').value.trim(), profile_id:$('profileInput').value, intent:$('intentInput').value, requested_capabilities:[]}; const run = await api('/platform/runs', {method:'POST', body:JSON.stringify(payload)}); state.activeRun = run.id; sessionStorage.setItem('trex-active-run', run.id); closeModal('missionModal'); showView('mission'); toast('Mission created with a durable ledger.'); } catch(error) { toast(error.message, true); } };
+    $('skillForm').onsubmit = async event => { event.preventDefault(); try { const payload = {profile_id:$('skillProfileInput').value, name:$('skillNameInput').value.trim(), description:$('skillDescriptionInput').value.trim(), content:$('skillContentInput').value.trim(), declared_capabilities:[], test_spec:{}}; await api('/platform/skills', {method:'POST', body:JSON.stringify(payload)}); closeModal('skillModal'); toast('Skill proposal is awaiting review.'); refresh('skills'); } catch(error) { toast(error.message, true); } };
+    $('roomForm').onsubmit = async event => { event.preventDefault(); try { await api('/platform/rooms', {method:'POST', body:JSON.stringify({name:$('roomNameInput').value.trim(),description:$('roomDescriptionInput').value.trim()})}); closeModal('roomModal'); toast('Collaboration room created.'); refresh('rooms'); } catch(error) { toast(error.message, true); } };
+    updateConnection(!!state.key); if (state.key) refresh(); else openModal('accessModal');
+  </script>
 </body>
 </html>
