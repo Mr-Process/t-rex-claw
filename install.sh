@@ -1,201 +1,246 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+# T-Rex Claw OS 2.0 - validated lifecycle management.
+set -Eeuo pipefail
 
-# ============================================
-# T-Rex Claw OS - Master Installer
-# ============================================
-
-GREEN='\033[0;32m'
-CYAN='\033[0;36m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-BOLD='\033[1m'
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="$SCRIPT_DIR/docker-compose.production.yml"
 ENV_FILE="$SCRIPT_DIR/.env"
-AUTOLIFE="$SCRIPT_DIR/scripts/autolife.sh"
+SYSTEMD_DIR="/etc/systemd/system"
+SERVICE_NAME="trex-autolife.service"
+TIMER_NAME="trex-autolife.timer"
 
-banner() {
-    echo -e "${GREEN}"
-    echo "  _____ ____            _____ _"
-    echo " |_   _|  _ \\ _____  _/ ____| | __ ___      __"
-    echo "   | | | |_) / _ \\ \\/ / |    | |/ _\` \\ \\ /\\ / /"
-    echo "   | | |  _ <  __/>  <| |____| | (_| |\\ V  V /"
-    echo "   |_| |_| \\_\\___/_/\\_\\\\_____|_|\\__,_| \\_/\\_/"
-    echo ""
-    echo -e "  ${CYAN}Production Deployment System v1.0.0${NC}"
-    echo ""
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+log() { printf '%b[T-Rex]%b %s\n' "$GREEN" "$NC" "$*"; }
+warn() { printf '%b[WARN]%b %s\n' "$YELLOW" "$NC" "$*"; }
+fail() { printf '%b[ERROR]%b %s\n' "$RED" "$NC" "$*" >&2; exit 1; }
+
+compose() {
+  docker compose --project-directory "$SCRIPT_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
-log() { echo -e "${GREEN}[T-Rex]${NC} $1"; }
-warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
-err() { echo -e "${RED}[ERROR]${NC} $1"; exit 1; }
-
-check_root() {
-    if [ "$EUID" -ne 0 ]; then
-        err "Please run as root: sudo bash install.sh"
-    fi
+require_root() {
+  [[ "${EUID}" -eq 0 ]] || fail "Run this command as root, for example: sudo bash install.sh $1"
 }
 
-check_deps() {
-    log "Checking dependencies..."
-    if ! command -v docker &>/dev/null; then
-        log "Installing Docker..."
-        curl -fsSL https://get.docker.com | bash
-        systemctl enable docker && systemctl start docker
-        log "Docker installed."
-    else
-        log "Docker found: $(docker --version)"
-    fi
+read_env() {
+  local key="$1"
+  [[ -f "$ENV_FILE" ]] || return 0
+  awk -F= -v key="$key" '$1 == key {sub(/^[^=]*=/, ""); value=$0} END {print value}' "$ENV_FILE" | tr -d '\r'
+}
 
-    if ! command -v docker-compose &>/dev/null && ! docker compose version &>/dev/null; then
-        log "Installing Docker Compose..."
-        COMPOSE_VERSION=$(curl -s https://api.github.com/repos/docker/compose/releases/latest | grep tag_name | cut -d '"' -f4)
-        curl -fsSL "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-        chmod +x /usr/local/bin/docker-compose
-        log "Docker Compose installed."
-    else
-        log "Docker Compose found."
-    fi
+require_value() {
+  local key="$1" value
+  value="$(read_env "$key")"
+  [[ -n "$value" ]] || fail "$key must be set in .env"
+  [[ "$value" != *"REPLACE_ME"* && "$value" != "changeme" && "$value" != "admin@example.com" ]] || \
+    fail "$key still contains a placeholder value"
+}
+
+check_prerequisites() {
+  command -v docker >/dev/null 2>&1 || fail "Docker Engine is required. Install it using your operating system's package manager, then rerun this command."
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin is required. Install the Docker Compose plugin, then rerun this command."
+  docker info >/dev/null 2>&1 || fail "Docker daemon is not running or is not accessible."
 }
 
 setup_env() {
-    if [ ! -f "$ENV_FILE" ]; then
-        log "Creating .env from template..."
-        cp "$SCRIPT_DIR/.env.template" "$ENV_FILE"
-        warn "Edit .env to set your domain and passwords: nano $ENV_FILE"
-    else
-        log ".env already exists, skipping."
-    fi
+  if [[ ! -f "$ENV_FILE" ]]; then
+    cp "$SCRIPT_DIR/.env.template" "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    warn "Created .env with placeholders. Populate it, then run: sudo bash install.sh validate"
+  fi
+}
+
+validate_config() {
+  [[ -f "$ENV_FILE" ]] || fail "Missing .env. Run: cp .env.template .env"
+
+  local domain
+  domain="$(read_env DOMAIN)"
+  [[ "$domain" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$ ]] || fail "DOMAIN must be a valid public hostname"
+  [[ "$domain" != "localhost" && "$domain" != *.example.com ]] || fail "DOMAIN must not use a localhost or example.com placeholder"
+
+  require_value ACME_EMAIL
+  require_value API_KEY
+  require_value QDRANT_API_KEY
+  require_value N8N_ENCRYPTION_KEY
+
+  local secret
+  for secret in API_KEY QDRANT_API_KEY N8N_ENCRYPTION_KEY; do
+    [[ "$(read_env "$secret")" =~ ^[A-Za-z0-9_-]{32,}$ ]] || \
+      fail "$secret must contain at least 32 URL-safe characters"
+  done
+
+  check_prerequisites
+  compose config --quiet
+  log "Configuration is valid."
 }
 
 setup_dirs() {
-    log "Creating data directories..."
-    mkdir -p "$SCRIPT_DIR/data/acme"
-    chmod 600 "$SCRIPT_DIR/data/acme" 2>/dev/null || true
+  mkdir -p "$SCRIPT_DIR/data/acme"
+  touch "$SCRIPT_DIR/data/acme/acme.json"
+  chmod 600 "$SCRIPT_DIR/data/acme/acme.json"
 }
 
-build_services() {
-    log "Building and starting all 7 containers..."
-    cd "$SCRIPT_DIR"
-    if docker compose version &>/dev/null; then
-        docker compose -f docker-compose.production.yml --env-file .env up -d --build
-    else
-        docker-compose -f docker-compose.production.yml --env-file .env up -d --build
-    fi
-    log "All containers started."
+start_services() {
+  compose up -d --build --remove-orphans
+  log "Services started."
 }
 
 pull_models() {
-    log "Pulling Ollama models (this may take a while)..."
-    local models=("qwen2.5:7b" "deepseek-coder-v2" "llama3:8b" "mistral-nemo")
-    for model in "${models[@]}"; do
-        log "Pulling $model..."
-        docker exec trex-ollama ollama pull "$model" 2>/dev/null || warn "Could not pull $model (Ollama may still be starting)"
-    done
-    log "Model downloads complete."
+  local model attempts
+  local -a models=()
+  local -A seen=()
+  for key in MESSAGING_MODEL CODE_MODEL RESEARCH_MODEL TASK_MODEL EMBEDDING_MODEL; do
+    model="$(read_env "$key")"
+    [[ -n "$model" ]] || continue
+    if [[ -z "${seen[$model]:-}" ]]; then
+      models+=("$model")
+      seen[$model]=1
+    fi
+  done
+
+  log "Waiting for local model service..."
+  for attempts in {1..30}; do
+    if compose exec -T ollama ollama list >/dev/null 2>&1; then
+      break
+    fi
+    sleep 2
+  done
+  (( attempts <= 30 )) || fail "Ollama did not become ready within 60 seconds."
+
+  for model in "${models[@]}"; do
+    log "Pulling model: $model"
+    compose exec -T ollama ollama pull "$model"
+  done
 }
 
-setup_autolife() {
-    log "Setting up Autolife self-healing daemon..."
-    chmod +x "$AUTOLIFE"
-    chmod +x "$SCRIPT_DIR/scripts/health-check.sh"
-    chmod +x "$SCRIPT_DIR/scripts/backup.sh"
-
-    CRON_ENTRY="* * * * * $AUTOLIFE >> /var/log/trex-autolife.log 2>&1"
-    (crontab -l 2>/dev/null | grep -v "autolife.sh"; echo "$CRON_ENTRY") | crontab -
-    log "Autolife cron installed (runs every minute)."
+install_timer() {
+  install -Dm644 "$SCRIPT_DIR/systemd/trex-autolife.service" "$SYSTEMD_DIR/$SERVICE_NAME"
+  install -Dm644 "$SCRIPT_DIR/systemd/trex-autolife.timer" "$SYSTEMD_DIR/$TIMER_NAME"
+  sed -i "s|@PROJECT_DIR@|$SCRIPT_DIR|g" "$SYSTEMD_DIR/$SERVICE_NAME"
+  chmod +x "$SCRIPT_DIR/scripts/autolife.sh" "$SCRIPT_DIR/scripts/health-check.sh" "$SCRIPT_DIR/scripts/backup.sh"
+  systemctl daemon-reload
+  systemctl enable --now "$TIMER_NAME"
+  log "Recovery timer installed: systemctl status $TIMER_NAME"
 }
 
 show_status() {
-    echo ""
-    log "${BOLD}T-Rex Claw OS is running!${NC}"
-    echo ""
-    echo -e "  ${CYAN}Landing Page:${NC}    http://localhost:3000"
-    echo -e "  ${CYAN}API Dashboard:${NC}   http://localhost:8000"
-    echo -e "  ${CYAN}Control Center:${NC}  http://localhost:8081"
-    echo -e "  ${CYAN}Traefik:${NC}         http://localhost:8080"
-    echo -e "  ${CYAN}N8N:${NC}             http://localhost:5678"
-    echo -e "  ${CYAN}Qdrant:${NC}          http://localhost:6333"
-    echo -e "  ${CYAN}Ollama:${NC}          http://localhost:11434"
-    echo ""
-    echo -e "  ${GREEN}Manage:${NC}  sudo bash install.sh [status|restart|stop|logs|uninstall]"
-    echo ""
-}
-
-do_status() {
-    banner
-    log "Container Status:"
-    cd "$SCRIPT_DIR"
-    if docker compose version &>/dev/null; then
-        docker compose -f docker-compose.production.yml ps
-    else
-        docker-compose -f docker-compose.production.yml ps
-    fi
-}
-
-do_stop() {
-    log "Stopping all containers..."
-    cd "$SCRIPT_DIR"
-    if docker compose version &>/dev/null; then
-        docker compose -f docker-compose.production.yml down
-    else
-        docker-compose -f docker-compose.production.yml down
-    fi
-    log "All containers stopped."
-}
-
-do_restart() {
-    do_stop
-    build_services
-    show_status
-}
-
-do_logs() {
-    cd "$SCRIPT_DIR"
-    if docker compose version &>/dev/null; then
-        docker compose -f docker-compose.production.yml logs -f --tail=50
-    else
-        docker-compose -f docker-compose.production.yml logs -f --tail=50
-    fi
-}
-
-do_uninstall() {
-    warn "This will remove all containers and volumes."
-    read -p "Are you sure? (y/N): " confirm
-    if [ "$confirm" = "y" ] || [ "$confirm" = "Y" ]; then
-        do_stop
-        docker volume rm t-rex-claw_ollama_data t-rex-claw_qdrant_data t-rex-claw_n8n_data 2>/dev/null || true
-        crontab -l 2>/dev/null | grep -v "autolife.sh" | crontab -
-        log "Uninstall complete."
-    else
-        log "Cancelled."
-    fi
+  compose ps
+  printf '\nPublic endpoints are available through Traefik at:\n'
+  printf '  https://%s\n  https://api.%s/docs (development only)\n  https://control.%s\n  https://n8n.%s\n' \
+    "$(read_env DOMAIN)" "$(read_env DOMAIN)" "$(read_env DOMAIN)" "$(read_env DOMAIN)"
+  printf '\nLocal administration ports bind to 127.0.0.1 only.\n'
 }
 
 do_install() {
-    banner
-    check_root
-    check_deps
-    setup_env
-    setup_dirs
-    build_services
-    pull_models
-    setup_autolife
-    show_status
+  require_root install
+  setup_env
+  validate_config
+  setup_dirs
+  start_services
+  pull_models
+  install_timer
+  show_status
+}
+
+do_validate() {
+  validate_config
+}
+
+do_status() {
+  check_prerequisites
+  [[ -f "$ENV_FILE" ]] || fail "Missing .env"
+  compose ps
+  systemctl --no-pager --full status "$TIMER_NAME" || true
+}
+
+do_stop() {
+  require_root stop
+  check_prerequisites
+  compose down
+  log "Services stopped; persistent data volumes were retained."
+}
+
+do_restart() {
+  require_root restart
+  validate_config
+  start_services
+  show_status
+}
+
+do_update() {
+  require_root update
+  validate_config
+  compose pull
+  start_services
+  pull_models
+  log "Images and enabled models updated. Review release notes before production updates."
+}
+
+do_logs() {
+  check_prerequisites
+  compose logs --follow --tail=100
+}
+
+do_backup() {
+  require_root backup
+  "$SCRIPT_DIR/scripts/backup.sh"
+}
+
+do_uninstall() {
+  require_root uninstall
+  local purge_data="${1:-}"
+  warn "This stops T-Rex Claw and removes containers. Persistent volumes remain unless --purge-data is supplied."
+  read -r -p "Type REMOVE to continue: " confirmation
+  [[ "$confirmation" == "REMOVE" ]] || { log "Cancelled."; return; }
+  if [[ "$purge_data" == "--purge-data" ]]; then
+    compose down --volumes
+  else
+    compose down
+  fi
+  systemctl disable --now "$TIMER_NAME" 2>/dev/null || true
+  rm -f "$SYSTEMD_DIR/$SERVICE_NAME" "$SYSTEMD_DIR/$TIMER_NAME"
+  systemctl daemon-reload
+  log "Uninstall complete."
+}
+
+do_generate_secrets() {
+  command -v openssl >/dev/null 2>&1 || fail "openssl is required to generate secrets"
+  printf 'API_KEY=%s\nQDRANT_API_KEY=%s\nN8N_ENCRYPTION_KEY=%s\n' \
+    "$(openssl rand -base64 48 | tr -d '=+/' | cut -c1-48)" \
+    "$(openssl rand -base64 48 | tr -d '=+/' | cut -c1-48)" \
+    "$(openssl rand -base64 48 | tr -d '=+/' | cut -c1-48)"
 }
 
 case "${1:-install}" in
-    install)   do_install ;;
-    status)    do_status ;;
-    stop)      do_stop ;;
-    restart)   do_restart ;;
-    logs)      do_logs ;;
-    uninstall) do_uninstall ;;
-    *)
-        echo "Usage: sudo bash install.sh [install|status|stop|restart|logs|uninstall]"
-        exit 1
-        ;;
+  install) do_install ;;
+  validate) do_validate ;;
+  status) do_status ;;
+  stop) do_stop ;;
+  restart) do_restart ;;
+  update) do_update ;;
+  logs) do_logs ;;
+  backup) do_backup ;;
+  uninstall) do_uninstall "${2:-}" ;;
+  generate-secrets) do_generate_secrets ;;
+  *)
+    cat <<'USAGE'
+Usage: sudo bash install.sh <command>
+
+Commands:
+  install            Validate configuration, build, start, download enabled models, and enable recovery
+  validate           Validate .env and Docker Compose configuration
+  status             Show service and recovery timer status
+  stop | restart     Manage the running stack
+  update             Pull configured image tags and enabled models, then reconcile services
+  logs               Follow service logs
+  backup             Create an encrypted-ready local backup archive
+  uninstall [--purge-data]
+  generate-secrets   Print three cryptographically strong configuration secrets
+USAGE
+    exit 1
+    ;;
 esac

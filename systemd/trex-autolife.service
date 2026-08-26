@@ -1,0 +1,9 @@
+[Unit]
+Description=T-Rex Claw service health and recovery check
+Wants=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=@PROJECT_DIR@
+ExecStart=@PROJECT_DIR@/scripts/autolife.sh

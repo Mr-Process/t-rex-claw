@@ -1,44 +1,70 @@
-#!/bin/bash
-# T-Rex Claw OS - Backup Script
-# Backs up Docker volumes and config files
+#!/usr/bin/env bash
+# T-Rex Claw OS 2.0 - configuration and durable-state backup.
+set -Eeuo pipefail
 
-set -e
-
-SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-BACKUP_DIR="${SCRIPT_DIR}/backups"
-TIMESTAMP=$(date '+%Y%m%d_%H%M%S')
-BACKUP_PATH="${BACKUP_DIR}/backup_${TIMESTAMP}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BACKUP_DIR="${BACKUP_DIR:-$SCRIPT_DIR/backups}"
+TIMESTAMP="$(date -u +'%Y%m%dT%H%M%SZ')"
+STAGING_PATH="${BACKUP_DIR}/trexclaw_${TIMESTAMP}"
+ARCHIVE_PATH="${BACKUP_DIR}/trexclaw_${TIMESTAMP}.tar.gz"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
+BACKUP_ENCRYPTION_RECIPIENT="${BACKUP_ENCRYPTION_RECIPIENT:-}"
+VOLUMES=(trexclaw_qdrant_data trexclaw_n8n_data trexclaw_syve_data)
 
-log() { echo "[Backup] $1"; }
+log() {
+  printf '%s [trex-backup] %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$*"
+}
 
-log "Starting backup..."
-mkdir -p "$BACKUP_PATH"
+backup_volume() {
+  local volume="$1"
+  if ! docker volume inspect "$volume" >/dev/null 2>&1; then
+    log "WARN volume ${volume} does not exist; skipping"
+    return
+  fi
+  log "Archiving ${volume}"
+  docker run --rm \
+    --volume "${volume}:/source:ro" \
+    --volume "${STAGING_PATH}:/backup" \
+    alpine:3.20 \
+    tar czf "/backup/${volume}.tar.gz" -C /source .
+}
 
-# Backup config files
-log "Backing up config files..."
-cp "$SCRIPT_DIR/.env" "$BACKUP_PATH/.env" 2>/dev/null || true
-cp "$SCRIPT_DIR/docker-compose.production.yml" "$BACKUP_PATH/" 2>/dev/null || true
-cp -r "$SCRIPT_DIR/traefik" "$BACKUP_PATH/" 2>/dev/null || true
+main() {
+  command -v docker >/dev/null 2>&1 || { log "ERROR docker is unavailable"; exit 2; }
+  [[ -f "$SCRIPT_DIR/.env" ]] || { log "ERROR missing .env"; exit 2; }
 
-# Backup volumes
-log "Backing up Docker volumes..."
-for vol in t-rex-claw_qdrant_data t-rex-claw_n8n_data; do
-    if docker volume inspect "$vol" &>/dev/null; then
-        log "  Backing up $vol..."
-        docker run --rm -v "${vol}:/source:ro" -v "${BACKUP_PATH}:/backup" alpine tar czf "/backup/${vol}.tar.gz" -C /source . 2>/dev/null || log "  WARN: Could not backup $vol"
-    fi
-done
+  umask 077
+  mkdir -p "$STAGING_PATH/config"
+  chmod 700 "$BACKUP_DIR" "$STAGING_PATH"
 
-# Compress
-log "Compressing backup..."
-cd "$BACKUP_DIR"
-tar czf "backup_${TIMESTAMP}.tar.gz" "backup_${TIMESTAMP}" 2>/dev/null
-rm -rf "$BACKUP_PATH"
+  log "Saving deployment configuration"
+  cp "$SCRIPT_DIR/.env" "$STAGING_PATH/config/.env"
+  cp "$SCRIPT_DIR/docker-compose.production.yml" "$STAGING_PATH/config/"
+  cp -a "$SCRIPT_DIR/traefik" "$STAGING_PATH/config/"
+  cp -a "$SCRIPT_DIR/systemd" "$STAGING_PATH/config/"
 
-# Cleanup old backups
-log "Cleaning backups older than ${RETENTION_DAYS} days..."
-find "$BACKUP_DIR" -name "backup_*.tar.gz" -mtime +${RETENTION_DAYS} -delete 2>/dev/null || true
+  local volume
+  for volume in "${VOLUMES[@]}"; do
+    backup_volume "$volume"
+  done
 
-FINAL_SIZE=$(du -sh "${BACKUP_DIR}/backup_${TIMESTAMP}.tar.gz" | cut -f1)
-log "Backup complete: backup_${TIMESTAMP}.tar.gz ($FINAL_SIZE)"
+  log "Creating archive"
+  tar czf "$ARCHIVE_PATH" -C "$BACKUP_DIR" "$(basename "$STAGING_PATH")"
+  sha256sum "$ARCHIVE_PATH" > "${ARCHIVE_PATH}.sha256"
+  rm -rf "$STAGING_PATH"
+
+  if [[ -n "$BACKUP_ENCRYPTION_RECIPIENT" ]]; then
+    command -v gpg >/dev/null 2>&1 || { log "ERROR gpg is required for encrypted backups"; exit 2; }
+    gpg --batch --yes --encrypt --recipient "$BACKUP_ENCRYPTION_RECIPIENT" "$ARCHIVE_PATH"
+    rm -f "$ARCHIVE_PATH"
+    log "Encrypted archive created: ${ARCHIVE_PATH}.gpg"
+  else
+    log "WARN archive is not encrypted; configure BACKUP_ENCRYPTION_RECIPIENT to encrypt secret-bearing backups"
+  fi
+
+  find "$BACKUP_DIR" -type f \( -name 'trexclaw_*.tar.gz' -o -name 'trexclaw_*.tar.gz.gpg' -o -name 'trexclaw_*.sha256' \) \
+    -mtime "+${RETENTION_DAYS}" -delete
+  log "Backup complete"
+}
+
+main "$@"
