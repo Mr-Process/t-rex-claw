@@ -70,7 +70,9 @@ class PlatformService:
         if not profile["enabled"]:
             raise ValueError(f"agent profile {profile_id} is disabled")
         if "model.generate" not in profile["allowed_capabilities"]:
-            raise PermissionError(f"agent profile {profile_id} cannot generate model output")
+            raise PermissionError(
+                f"agent profile {profile_id} cannot generate model output"
+            )
 
         if mission_id is None and mission_title:
             mission = self.store.create_mission(mission_title, request.prompt, actor_id)
@@ -80,8 +82,9 @@ class PlatformService:
             if mission_id not in missions:
                 raise KeyError(f"mission {mission_id} does not exist")
 
+        capabilities = self.store.get_capabilities(requested_capabilities)
         for capability_id in requested_capabilities:
-            capability = self.store.get_capability(capability_id)
+            capability = capabilities[capability_id]
             if not capability["enabled"]:
                 raise PermissionError(f"capability {capability_id} is disabled")
             if capability_id not in profile["allowed_capabilities"]:
@@ -109,12 +112,16 @@ class PlatformService:
         )
 
         for capability_id in requested_capabilities:
-            capability = self.store.get_capability(capability_id)
+            capability = capabilities[capability_id]
             policy_risk = profile["approval_policy"].get(capability_id)
-            approval_required = capability["requires_approval"] or policy_risk in {"write", "privileged"}
+            approval_required = capability["requires_approval"] or policy_risk in {
+                "write",
+                "privileged",
+            }
             if approval_required:
                 expires_at = (
-                    datetime.now(UTC) + timedelta(minutes=self.settings.approval_ttl_minutes)
+                    datetime.now(UTC)
+                    + timedelta(minutes=self.settings.approval_ttl_minutes)
                 ).isoformat()
                 approval = self.store.create_approval(
                     run_id=run["id"],
@@ -129,7 +136,11 @@ class PlatformService:
                 await self.emit(
                     run["id"],
                     "approval.requested",
-                    {"approval_id": approval["id"], "capability_id": capability_id, "expires_at": expires_at},
+                    {
+                        "approval_id": approval["id"],
+                        "capability_id": capability_id,
+                        "expires_at": expires_at,
+                    },
                     actor_id,
                 )
                 return self.store.get_run(run["id"])
@@ -142,15 +153,29 @@ class PlatformService:
         run = self.store.get_run(run_id)
         profile = self.store.get_profile(run["profile_id"])
         self.store.update_run(run_id, status="running")
-        await self.emit(run_id, "run.started", {"profile_id": profile["id"], "model": profile["model"]}, self.owner_id)
+        await self.emit(
+            run_id,
+            "run.started",
+            {"profile_id": profile["id"], "model": profile["model"]},
+            self.owner_id,
+        )
 
         request = AgentRunRequest.model_validate(run["request"])
         request.session_id = run["session_id"]
         try:
-            result = await self.agent_router.execute(request, model_override=profile["model"])
+            result = await self.agent_router.execute(
+                request, model_override=profile["model"]
+            )
         except ModelUnavailableError as exc:
-            self.store.update_run(run_id, status="failed", error_code="model_unavailable")
-            await self.emit(run_id, "run.failed", {"error_code": "model_unavailable", "message": str(exc)}, self.owner_id)
+            self.store.update_run(
+                run_id, status="failed", error_code="model_unavailable"
+            )
+            await self.emit(
+                run_id,
+                "run.failed",
+                {"error_code": "model_unavailable", "message": str(exc)},
+                self.owner_id,
+            )
             raise
 
         result_payload = result.model_dump(mode="json")
@@ -182,7 +207,9 @@ class PlatformService:
             requested_capabilities=[],
             created_by=self.owner_id,
         )
-        await self.emit(replay["id"], "run.replayed", {"source_run_id": source["id"]}, self.owner_id)
+        await self.emit(
+            replay["id"], "run.replayed", {"source_run_id": source["id"]}, self.owner_id
+        )
         return replay
 
     async def run_evaluation_suite(self, suite_id: str) -> list[dict[str, Any]]:
@@ -199,21 +226,31 @@ class PlatformService:
             try:
                 request = AgentRunRequest.model_validate(case["input"])
                 request.persist_memory = False
-                response = await self.agent_router.execute(request, model_override=profile["model"])
+                response = await self.agent_router.execute(
+                    request, model_override=profile["model"]
+                )
                 actual = response.model_dump(mode="json")
                 expected = case["expected"]
                 failures: list[str] = []
-                if "response_contains" in expected and expected["response_contains"] not in response.response:
+                if (
+                    "response_contains" in expected
+                    and expected["response_contains"] not in response.response
+                ):
                     failures.append("response does not contain expected text")
                 if "agent" in expected and expected["agent"] != response.agent.value:
                     failures.append("agent did not match expected route")
                 if "model" in expected and expected["model"] != response.model:
                     failures.append("model did not match expected profile")
                 assertions = case["assertions"]
-                if "max_latency_ms" in assertions and response.latency_ms > assertions["max_latency_ms"]:
+                if (
+                    "max_latency_ms" in assertions
+                    and response.latency_ms > assertions["max_latency_ms"]
+                ):
                     failures.append("latency exceeded limit")
                 result_status = "passed" if not failures else "failed"
-                detail = "all assertions passed" if not failures else "; ".join(failures)
+                detail = (
+                    "all assertions passed" if not failures else "; ".join(failures)
+                )
             except Exception as exc:  # noqa: BLE001 - persisted evaluation failures are expected output
                 actual = {}
                 result_status = "error"
@@ -226,7 +263,11 @@ class PlatformService:
         return results
 
     async def resolve_approval(
-        self, approval_id: str, decision: str, reason: str, decided_by: str | None = None
+        self,
+        approval_id: str,
+        decision: str,
+        reason: str,
+        decided_by: str | None = None,
     ) -> dict[str, Any]:
         """Record a decision and resume a paused run only after approval."""
 
@@ -235,12 +276,20 @@ class PlatformService:
         await self.emit(
             approval["run_id"],
             f"approval.{decision}",
-            {"approval_id": approval_id, "capability_id": approval["capability_id"], "reason": reason},
+            {
+                "approval_id": approval_id,
+                "capability_id": approval["capability_id"],
+                "reason": reason,
+            },
             actor_id,
         )
         if decision != "approved":
-            self.store.update_run(approval["run_id"], status="cancelled", error_code="approval_rejected")
-            await self.emit(approval["run_id"], "run.cancelled", {"reason": reason}, actor_id)
+            self.store.update_run(
+                approval["run_id"], status="cancelled", error_code="approval_rejected"
+            )
+            await self.emit(
+                approval["run_id"], "run.cancelled", {"reason": reason}, actor_id
+            )
             return self.store.get_run(approval["run_id"])
 
         self.store.create_receipt(

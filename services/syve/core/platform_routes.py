@@ -44,7 +44,10 @@ router = APIRouter(prefix="/platform", tags=["mission-control"])
 def get_platform(request: Request) -> PlatformService:
     service = getattr(request.app.state, "platform", None)
     if service is None:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="platform is unavailable")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="platform is unavailable",
+        )
     return service
 
 
@@ -60,8 +63,12 @@ async def list_missions(platform: PlatformDependency) -> list[dict[str, object]]
     return platform.store.list_missions()
 
 
-@router.post("/missions", response_model=MissionResponse, status_code=status.HTTP_201_CREATED)
-async def create_mission(payload: MissionCreate, platform: PlatformDependency) -> dict[str, object]:
+@router.post(
+    "/missions", response_model=MissionResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_mission(
+    payload: MissionCreate, platform: PlatformDependency
+) -> dict[str, object]:
     return platform.store.create_mission(payload.title, payload.goal, platform.owner_id)
 
 
@@ -70,12 +77,19 @@ async def list_profiles(platform: PlatformDependency) -> list[dict[str, object]]
     return platform.store.list_profiles()
 
 
-@router.post("/profiles", response_model=AgentProfileResponse, status_code=status.HTTP_201_CREATED)
-async def upsert_profile(payload: AgentProfileCreate, platform: PlatformDependency) -> dict[str, object]:
+@router.post(
+    "/profiles",
+    response_model=AgentProfileResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upsert_profile(
+    payload: AgentProfileCreate, platform: PlatformDependency
+) -> dict[str, object]:
     unknown_capabilities = {
         capability_id
         for capability_id in payload.allowed_capabilities
-        if capability_id not in {item["id"] for item in platform.store.list_capabilities()}
+        if capability_id
+        not in {item["id"] for item in platform.store.list_capabilities()}
     }
     if unknown_capabilities:
         raise HTTPException(
@@ -90,13 +104,21 @@ async def list_capabilities(platform: PlatformDependency) -> list[dict[str, obje
     return platform.store.list_capabilities()
 
 
-@router.post("/capabilities", response_model=CapabilityResponse, status_code=status.HTTP_201_CREATED)
-async def upsert_capability(payload: CapabilityCreate, platform: PlatformDependency) -> dict[str, object]:
+@router.post(
+    "/capabilities",
+    response_model=CapabilityResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upsert_capability(
+    payload: CapabilityCreate, platform: PlatformDependency
+) -> dict[str, object]:
     return platform.store.upsert_capability(payload.model_dump(mode="json"))
 
 
 @router.post("/runs", response_model=RunResponse, status_code=status.HTTP_202_ACCEPTED)
-async def create_run(payload: MissionRunRequest, platform: PlatformDependency) -> dict[str, object]:
+async def create_run(
+    payload: MissionRunRequest, platform: PlatformDependency
+) -> dict[str, object]:
     try:
         return await platform.submit_run(
             request=payload,
@@ -108,7 +130,9 @@ async def create_run(payload: MissionRunRequest, platform: PlatformDependency) -
     except KeyError as exc:
         raise not_found(exc) from exc
     except (PermissionError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
 
 
 @router.get("/runs/{run_id}", response_model=RunResponse)
@@ -119,14 +143,20 @@ async def get_run(run_id: str, platform: PlatformDependency) -> dict[str, object
         raise not_found(exc) from exc
 
 
-@router.post("/runs/{run_id}/replay", response_model=RunResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/runs/{run_id}/replay",
+    response_model=RunResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 async def replay_run(run_id: str, platform: PlatformDependency) -> dict[str, object]:
     try:
         return await platform.replay_run(run_id)
     except KeyError as exc:
         raise not_found(exc) from exc
     except (PermissionError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
 
 
 @router.get("/runs/{run_id}/events", response_model=list[RunEventResponse])
@@ -141,16 +171,24 @@ async def list_run_events(
 
 
 @router.get("/runs/{run_id}/integrity", response_model=LedgerIntegrityResponse)
-async def verify_run_ledger(run_id: str, platform: PlatformDependency) -> dict[str, object]:
+async def verify_run_ledger(
+    run_id: str, platform: PlatformDependency
+) -> dict[str, object]:
     try:
         events = platform.store.list_run_events(run_id)
-        return {"run_id": run_id, "valid": platform.store.verify_run_ledger(run_id), "event_count": len(events)}
+        return {
+            "run_id": run_id,
+            "valid": platform.store.verify_run_ledger(run_id),
+            "event_count": len(events),
+        }
     except KeyError as exc:
         raise not_found(exc) from exc
 
 
 @router.get("/runs/{run_id}/stream")
-async def stream_run_events(run_id: str, request: Request, platform: PlatformDependency) -> StreamingResponse:
+async def stream_run_events(
+    run_id: str, request: Request, platform: PlatformDependency
+) -> StreamingResponse:
     try:
         platform.store.get_run(run_id)
     except KeyError as exc:
@@ -175,7 +213,10 @@ def _reject_inline_secrets(value: object, path: str = "config") -> None:
         for key, nested in value.items():
             normalized = key.lower()
             if (
-                any(token in normalized for token in ("secret", "token", "password", "api_key"))
+                any(
+                    token in normalized
+                    for token in ("secret", "token", "password", "api_key")
+                )
                 and not normalized.endswith(("_env", "_env_var"))
                 and isinstance(nested, str)
                 and nested.strip()
@@ -191,7 +232,9 @@ def _reject_inline_secrets(value: object, path: str = "config") -> None:
 
 
 @router.get("/channels")
-async def list_channel_adapters(platform: PlatformDependency) -> list[dict[str, object]]:
+async def list_channel_adapters(
+    platform: PlatformDependency,
+) -> list[dict[str, object]]:
     return platform.store.list_channel_adapters()
 
 
@@ -204,12 +247,17 @@ async def create_channel_adapter(
         return platform.store.create_channel_adapter(payload.model_dump(mode="json"))
     except Exception as exc:
         if "UNIQUE" in str(exc):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="channel adapter name already exists") from exc
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="channel adapter name already exists",
+            ) from exc
         raise
 
 
 @router.post("/channels/{adapter_id}/enable")
-async def enable_channel_adapter(adapter_id: str, platform: PlatformDependency) -> dict[str, object]:
+async def enable_channel_adapter(
+    adapter_id: str, platform: PlatformDependency
+) -> dict[str, object]:
     try:
         return platform.store.set_channel_adapter_enabled(adapter_id, True)
     except KeyError as exc:
@@ -217,7 +265,9 @@ async def enable_channel_adapter(adapter_id: str, platform: PlatformDependency) 
 
 
 @router.post("/channels/{adapter_id}/disable")
-async def disable_channel_adapter(adapter_id: str, platform: PlatformDependency) -> dict[str, object]:
+async def disable_channel_adapter(
+    adapter_id: str, platform: PlatformDependency
+) -> dict[str, object]:
     try:
         return platform.store.set_channel_adapter_enabled(adapter_id, False)
     except KeyError as exc:
@@ -235,7 +285,9 @@ async def create_external_identity(
 
 
 @router.post("/channels/identities/{identity_id}/activate")
-async def activate_external_identity(identity_id: str, platform: PlatformDependency) -> dict[str, object]:
+async def activate_external_identity(
+    identity_id: str, platform: PlatformDependency
+) -> dict[str, object]:
     try:
         return platform.store.set_external_identity_status(identity_id, "active")
     except KeyError as exc:
@@ -248,12 +300,18 @@ async def list_rooms(platform: PlatformDependency) -> list[dict[str, object]]:
 
 
 @router.post("/rooms", status_code=status.HTTP_201_CREATED)
-async def create_room(payload: RoomCreate, platform: PlatformDependency) -> dict[str, object]:
-    return platform.store.create_room(payload.model_dump(mode="json"), platform.owner_id)
+async def create_room(
+    payload: RoomCreate, platform: PlatformDependency
+) -> dict[str, object]:
+    return platform.store.create_room(
+        payload.model_dump(mode="json"), platform.owner_id
+    )
 
 
 @router.get("/rooms/{room_id}/artifacts")
-async def list_room_artifacts(room_id: str, platform: PlatformDependency) -> list[dict[str, object]]:
+async def list_room_artifacts(
+    room_id: str, platform: PlatformDependency
+) -> list[dict[str, object]]:
     return platform.store.list_room_artifacts(room_id)
 
 
@@ -262,13 +320,17 @@ async def create_artifact(
     room_id: str, payload: ArtifactCreate, platform: PlatformDependency
 ) -> dict[str, object]:
     try:
-        return platform.store.create_artifact(room_id, payload.model_dump(mode="json"), platform.owner_id)
+        return platform.store.create_artifact(
+            room_id, payload.model_dump(mode="json"), platform.owner_id
+        )
     except KeyError as exc:
         raise not_found(exc) from exc
 
 
 @router.get("/capability-packs")
-async def list_capability_packs(platform: PlatformDependency) -> list[dict[str, object]]:
+async def list_capability_packs(
+    platform: PlatformDependency,
+) -> list[dict[str, object]]:
     return platform.store.list_capability_packs()
 
 
@@ -277,12 +339,16 @@ async def stage_capability_pack(
     payload: CapabilityPackStage, platform: PlatformDependency
 ) -> dict[str, object]:
     manifest = payload.manifest
-    if not isinstance(manifest.get("capabilities"), list) or not manifest.get("publisher"):
+    if not isinstance(manifest.get("capabilities"), list) or not manifest.get(
+        "publisher"
+    ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="manifest must declare a publisher and a capabilities list",
         )
-    return platform.store.stage_capability_pack(payload.model_dump(mode="json"), platform.owner_id)
+    return platform.store.stage_capability_pack(
+        payload.model_dump(mode="json"), platform.owner_id
+    )
 
 
 @router.post("/capability-packs/{pack_id}/decision")
@@ -294,7 +360,9 @@ async def decide_capability_pack(
     except KeyError as exc:
         raise not_found(exc) from exc
     except PermissionError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
 
 
 @router.get("/skills", response_model=list[SkillProposalResponse])
@@ -304,7 +372,9 @@ async def list_skill_proposals(
     return platform.store.list_skill_proposals(status_filter)
 
 
-@router.post("/skills", response_model=SkillProposalResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/skills", response_model=SkillProposalResponse, status_code=status.HTTP_201_CREATED
+)
 async def create_skill_proposal(
     payload: SkillProposalCreate, platform: PlatformDependency
 ) -> dict[str, object]:
@@ -312,7 +382,9 @@ async def create_skill_proposal(
         profile = platform.store.get_profile(payload.profile_id)
     except KeyError as exc:
         raise not_found(exc) from exc
-    disallowed = set(payload.declared_capabilities) - set(profile["allowed_capabilities"])
+    disallowed = set(payload.declared_capabilities) - set(
+        profile["allowed_capabilities"]
+    )
     if disallowed:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -332,11 +404,15 @@ async def decide_skill_proposal(
     except KeyError as exc:
         raise not_found(exc) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
 
 
 @router.get("/evaluations")
-async def list_evaluation_suites(platform: PlatformDependency) -> list[dict[str, object]]:
+async def list_evaluation_suites(
+    platform: PlatformDependency,
+) -> list[dict[str, object]]:
     return platform.store.list_evaluation_suites()
 
 
@@ -348,7 +424,9 @@ async def create_evaluation_suite(
 
 
 @router.get("/evaluations/{suite_id}/cases")
-async def list_evaluation_cases(suite_id: str, platform: PlatformDependency) -> list[dict[str, object]]:
+async def list_evaluation_cases(
+    suite_id: str, platform: PlatformDependency
+) -> list[dict[str, object]]:
     return platform.store.list_evaluation_cases(suite_id)
 
 
@@ -357,13 +435,17 @@ async def create_evaluation_case(
     suite_id: str, payload: EvaluationCaseCreate, platform: PlatformDependency
 ) -> dict[str, object]:
     try:
-        return platform.store.create_evaluation_case(suite_id, payload.model_dump(mode="json"))
+        return platform.store.create_evaluation_case(
+            suite_id, payload.model_dump(mode="json")
+        )
     except KeyError as exc:
         raise not_found(exc) from exc
 
 
 @router.post("/evaluations/{suite_id}/run", status_code=status.HTTP_202_ACCEPTED)
-async def run_evaluation_suite(suite_id: str, platform: PlatformDependency) -> list[dict[str, object]]:
+async def run_evaluation_suite(
+    suite_id: str, platform: PlatformDependency
+) -> list[dict[str, object]]:
     try:
         return await platform.run_evaluation_suite(suite_id)
     except KeyError as exc:
@@ -371,7 +453,9 @@ async def run_evaluation_suite(suite_id: str, platform: PlatformDependency) -> l
 
 
 @router.get("/approvals", response_model=list[ApprovalResponse])
-async def list_approvals(platform: PlatformDependency, status_filter: str | None = None) -> list[dict[str, object]]:
+async def list_approvals(
+    platform: PlatformDependency, status_filter: str | None = None
+) -> list[dict[str, object]]:
     return platform.store.list_approvals(status_filter)
 
 
@@ -380,8 +464,12 @@ async def decide_approval(
     approval_id: str, payload: ApprovalDecision, platform: PlatformDependency
 ) -> dict[str, object]:
     try:
-        return await platform.resolve_approval(approval_id, payload.decision, payload.reason)
+        return await platform.resolve_approval(
+            approval_id, payload.decision, payload.reason
+        )
     except KeyError as exc:
         raise not_found(exc) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc

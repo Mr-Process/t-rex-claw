@@ -17,7 +17,9 @@ from typing import Any
 class PlatformStore:
     """SQLite-backed platform state with append-only, hash-chained run events."""
 
-    def __init__(self, database_path: str, max_event_payload_chars: int = 20_000) -> None:
+    def __init__(
+        self, database_path: str, max_event_payload_chars: int = 20_000
+    ) -> None:
         path = Path(database_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(
@@ -309,7 +311,9 @@ class PlatformStore:
                 (user_id, username, role, now),
             )
             return dict(
-                connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+                connection.execute(
+                    "SELECT * FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
             )
 
     def seed_defaults(self, owner_id: str, models: dict[str, str]) -> None:
@@ -389,14 +393,31 @@ class PlatformStore:
             ),
         )
         with self._transaction() as connection:
-            for capability_id, description, risk_class, timeout, idempotent, approval in capabilities:
+            for (
+                capability_id,
+                description,
+                risk_class,
+                timeout,
+                idempotent,
+                approval,
+            ) in capabilities:
                 connection.execute(
                     """INSERT INTO capabilities
                        (id, name, description, risk_class, input_schema_json, output_schema_json,
                         timeout_seconds, idempotent, requires_approval, enabled, created_at, updated_at)
                        VALUES (?, ?, ?, ?, '{}', '{}', ?, ?, ?, 1, ?, ?)
                        ON CONFLICT(id) DO NOTHING""",
-                    (capability_id, capability_id, description, risk_class, timeout, idempotent, approval, now, now),
+                    (
+                        capability_id,
+                        capability_id,
+                        description,
+                        risk_class,
+                        timeout,
+                        idempotent,
+                        approval,
+                        now,
+                        now,
+                    ),
                 )
             for profile in profiles:
                 (
@@ -463,24 +484,54 @@ class PlatformStore:
                    output_schema_json=excluded.output_schema_json, timeout_seconds=excluded.timeout_seconds,
                    idempotent=excluded.idempotent, requires_approval=excluded.requires_approval, updated_at=excluded.updated_at""",
                 (
-                    payload["id"], payload["name"], payload["description"], payload["risk_class"],
-                    self._json(payload.get("input_schema")), self._json(payload.get("output_schema")),
-                    payload["timeout_seconds"], payload.get("idempotent", False),
-                    payload.get("requires_approval", False), now, now,
+                    payload["id"],
+                    payload["name"],
+                    payload["description"],
+                    payload["risk_class"],
+                    self._json(payload.get("input_schema")),
+                    self._json(payload.get("output_schema")),
+                    payload["timeout_seconds"],
+                    payload.get("idempotent", False),
+                    payload.get("requires_approval", False),
+                    now,
+                    now,
                 ),
             )
-            row = connection.execute("SELECT * FROM capabilities WHERE id = ?", (payload["id"],)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM capabilities WHERE id = ?", (payload["id"],)
+            ).fetchone()
             assert row is not None
             return self._capability_item(row)
 
     def list_capabilities(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._connection.execute("SELECT * FROM capabilities ORDER BY risk_class, id").fetchall()
+            rows = self._connection.execute(
+                "SELECT * FROM capabilities ORDER BY risk_class, id"
+            ).fetchall()
             return [self._capability_item(row) for row in rows]
+
+    def get_capabilities(self, capability_ids: list[str]) -> dict[str, dict[str, Any]]:
+        if not capability_ids:
+            return {}
+        with self._lock:
+            placeholders = ",".join("?" * len(capability_ids))
+            rows = self._connection.execute(
+                f"SELECT * FROM capabilities WHERE id IN ({placeholders})",
+                capability_ids,
+            ).fetchall()
+            capabilities = {row["id"]: self._capability_item(row) for row in rows}
+            missing = set(capability_ids) - set(capabilities.keys())
+            if missing:
+                # To match the behavior of get_capability which raises KeyError for the first missing one
+                # we can just raise it for any missing one
+                raise KeyError(f"capability {next(iter(missing))} does not exist")
+            return capabilities
 
     def get_capability(self, capability_id: str) -> dict[str, Any]:
         with self._lock:
-            row = self._connection.execute("SELECT * FROM capabilities WHERE id = ?", (capability_id,)).fetchone()
+            row = self._connection.execute(
+                "SELECT * FROM capabilities WHERE id = ?", (capability_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"capability {capability_id} does not exist")
             return self._capability_item(row)
@@ -500,24 +551,38 @@ class PlatformStore:
                    max_iterations=excluded.max_iterations, max_concurrent_runs=excluded.max_concurrent_runs,
                    approval_policy_json=excluded.approval_policy_json, updated_at=excluded.updated_at""",
                 (
-                    payload["id"], payload["name"], payload["description"], payload["model"],
-                    self._json(payload.get("allowed_capabilities")), payload["memory_namespace"],
-                    payload["execution_profile"], payload["max_iterations"], payload["max_concurrent_runs"],
-                    self._json(payload.get("approval_policy")), now, now,
+                    payload["id"],
+                    payload["name"],
+                    payload["description"],
+                    payload["model"],
+                    self._json(payload.get("allowed_capabilities")),
+                    payload["memory_namespace"],
+                    payload["execution_profile"],
+                    payload["max_iterations"],
+                    payload["max_concurrent_runs"],
+                    self._json(payload.get("approval_policy")),
+                    now,
+                    now,
                 ),
             )
-            row = connection.execute("SELECT * FROM agent_profiles WHERE id = ?", (payload["id"],)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM agent_profiles WHERE id = ?", (payload["id"],)
+            ).fetchone()
             assert row is not None
             return self._profile_item(row)
 
     def list_profiles(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._connection.execute("SELECT * FROM agent_profiles ORDER BY name").fetchall()
+            rows = self._connection.execute(
+                "SELECT * FROM agent_profiles ORDER BY name"
+            ).fetchall()
             return [self._profile_item(row) for row in rows]
 
     def get_profile(self, profile_id: str) -> dict[str, Any]:
         with self._lock:
-            row = self._connection.execute("SELECT * FROM agent_profiles WHERE id = ?", (profile_id,)).fetchone()
+            row = self._connection.execute(
+                "SELECT * FROM agent_profiles WHERE id = ?", (profile_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"agent profile {profile_id} does not exist")
             return self._profile_item(row)
@@ -531,7 +596,11 @@ class PlatformStore:
                    VALUES (?, ?, ?, 'active', ?, ?, ?)""",
                 (mission_id, title, goal, created_by, now, now),
             )
-            return dict(connection.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone())
+            return dict(
+                connection.execute(
+                    "SELECT * FROM missions WHERE id = ?", (mission_id,)
+                ).fetchone()
+            )
 
     def list_missions(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -557,9 +626,24 @@ class PlatformStore:
                 """INSERT INTO runs
                    (id, mission_id, profile_id, session_id, request_json, status, selected_model, created_by, created_at, updated_at)
                    VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)""",
-                (run_id, mission_id, profile_id, session_id, self._json(request), selected_model, created_by, now, now),
+                (
+                    run_id,
+                    mission_id,
+                    profile_id,
+                    session_id,
+                    self._json(request),
+                    selected_model,
+                    created_by,
+                    now,
+                    now,
+                ),
             )
-        self.append_event(run_id, "run.queued", {"profile_id": profile_id, "mission_id": mission_id}, created_by)
+        self.append_event(
+            run_id,
+            "run.queued",
+            {"profile_id": profile_id, "mission_id": mission_id},
+            created_by,
+        )
         return self.get_run(run_id)
 
     def update_run(
@@ -635,14 +719,28 @@ class PlatformStore:
                 """INSERT INTO run_events
                    (id, run_id, sequence, event_type, actor_id, payload_json, previous_hash, event_hash, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (event_id, run_id, sequence, event_type, actor_id, payload_json, previous_hash, event_hash, now),
+                (
+                    event_id,
+                    run_id,
+                    sequence,
+                    event_type,
+                    actor_id,
+                    payload_json,
+                    previous_hash,
+                    event_hash,
+                    now,
+                ),
             )
-            connection.execute("UPDATE runs SET updated_at = ? WHERE id = ?", (now, run_id))
+            connection.execute(
+                "UPDATE runs SET updated_at = ? WHERE id = ?", (now, run_id)
+            )
         return self.get_event(event_id)
 
     def get_event(self, event_id: str) -> dict[str, Any]:
         with self._lock:
-            row = self._connection.execute("SELECT * FROM run_events WHERE id = ?", (event_id,)).fetchone()
+            row = self._connection.execute(
+                "SELECT * FROM run_events WHERE id = ?", (event_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"event {event_id} does not exist")
             item = dict(row)
@@ -651,15 +749,23 @@ class PlatformStore:
 
     def get_run(self, run_id: str) -> dict[str, Any]:
         with self._lock:
-            row = self._connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+            row = self._connection.execute(
+                "SELECT * FROM runs WHERE id = ?", (run_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"run {run_id} does not exist")
             item = dict(row)
             item["request"] = self._parse_json(item.pop("request_json"))
-            item["result"] = self._parse_json(item.pop("result_json")) if item.get("result_json") else None
+            item["result"] = (
+                self._parse_json(item.pop("result_json"))
+                if item.get("result_json")
+                else None
+            )
             return item
 
-    def list_run_events(self, run_id: str, after_sequence: int = 0) -> list[dict[str, Any]]:
+    def list_run_events(
+        self, run_id: str, after_sequence: int = 0
+    ) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(
                 "SELECT * FROM run_events WHERE run_id = ? AND sequence > ? ORDER BY sequence ASC",
@@ -678,7 +784,10 @@ class PlatformStore:
         events = self.list_run_events(run_id)
         previous_hash: str | None = None
         for expected_sequence, event in enumerate(events, start=1):
-            if event["sequence"] != expected_sequence or event["previous_hash"] != previous_hash:
+            if (
+                event["sequence"] != expected_sequence
+                or event["previous_hash"] != previous_hash
+            ):
                 return False
             digest_input = self._json(
                 {
@@ -698,7 +807,9 @@ class PlatformStore:
 
     def _skill_item(self, row: sqlite3.Row) -> dict[str, Any]:
         item = dict(row)
-        item["declared_capabilities"] = json.loads(item.pop("declared_capabilities_json"))
+        item["declared_capabilities"] = json.loads(
+            item.pop("declared_capabilities_json")
+        )
         item["test_spec"] = self._parse_json(item.pop("test_spec_json"))
         return item
 
@@ -730,18 +841,25 @@ class PlatformStore:
                     now,
                 ),
             )
-            item = connection.execute("SELECT * FROM skill_proposals WHERE id = ?", (proposal_id,)).fetchone()
+            item = connection.execute(
+                "SELECT * FROM skill_proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()
             assert item is not None
             return self._skill_item(item)
 
-    def list_skill_proposals(self, status_filter: str | None = None) -> list[dict[str, Any]]:
+    def list_skill_proposals(
+        self, status_filter: str | None = None
+    ) -> list[dict[str, Any]]:
         with self._lock:
             if status_filter:
                 rows = self._connection.execute(
-                    "SELECT * FROM skill_proposals WHERE status = ? ORDER BY updated_at DESC", (status_filter,)
+                    "SELECT * FROM skill_proposals WHERE status = ? ORDER BY updated_at DESC",
+                    (status_filter,),
                 ).fetchall()
             else:
-                rows = self._connection.execute("SELECT * FROM skill_proposals ORDER BY updated_at DESC").fetchall()
+                rows = self._connection.execute(
+                    "SELECT * FROM skill_proposals ORDER BY updated_at DESC"
+                ).fetchall()
             return [self._skill_item(row) for row in rows]
 
     def decide_skill_proposal(
@@ -749,18 +867,24 @@ class PlatformStore:
     ) -> dict[str, Any]:
         now = self._now()
         with self._transaction() as connection:
-            row = connection.execute("SELECT * FROM skill_proposals WHERE id = ?", (proposal_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM skill_proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"skill proposal {proposal_id} does not exist")
             if row["status"] not in {"draft", "pending_review"}:
-                raise ValueError(f"skill proposal {proposal_id} is already {row['status']}")
+                raise ValueError(
+                    f"skill proposal {proposal_id} is already {row['status']}"
+                )
             connection.execute(
                 """UPDATE skill_proposals
                    SET status = ?, reviewed_by = ?, review_reason = ?, updated_at = ?
                    WHERE id = ?""",
                 (decision, reviewed_by, reason, now, proposal_id),
             )
-            updated = connection.execute("SELECT * FROM skill_proposals WHERE id = ?", (proposal_id,)).fetchone()
+            updated = connection.execute(
+                "SELECT * FROM skill_proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()
             assert updated is not None
             return self._skill_item(updated)
 
@@ -771,13 +895,25 @@ class PlatformStore:
             connection.execute(
                 """INSERT INTO evaluation_suites (id, name, description, profile_id, created_at)
                    VALUES (?, ?, ?, ?, ?)""",
-                (suite_id, payload["name"], payload["description"], payload.get("profile_id"), now),
+                (
+                    suite_id,
+                    payload["name"],
+                    payload["description"],
+                    payload.get("profile_id"),
+                    now,
+                ),
             )
-            return dict(connection.execute("SELECT * FROM evaluation_suites WHERE id = ?", (suite_id,)).fetchone())
+            return dict(
+                connection.execute(
+                    "SELECT * FROM evaluation_suites WHERE id = ?", (suite_id,)
+                ).fetchone()
+            )
 
     def list_evaluation_suites(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._connection.execute("SELECT * FROM evaluation_suites ORDER BY name").fetchall()
+            rows = self._connection.execute(
+                "SELECT * FROM evaluation_suites ORDER BY name"
+            ).fetchall()
             items = []
             for row in rows:
                 item = dict(row)
@@ -785,11 +921,15 @@ class PlatformStore:
                 items.append(item)
             return items
 
-    def create_evaluation_case(self, suite_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def create_evaluation_case(
+        self, suite_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
         case_id = str(uuid.uuid4())
         now = self._now()
         with self._transaction() as connection:
-            suite = connection.execute("SELECT id FROM evaluation_suites WHERE id = ?", (suite_id,)).fetchone()
+            suite = connection.execute(
+                "SELECT id FROM evaluation_suites WHERE id = ?", (suite_id,)
+            ).fetchone()
             if not suite:
                 raise KeyError(f"evaluation suite {suite_id} does not exist")
             connection.execute(
@@ -806,7 +946,9 @@ class PlatformStore:
                     now,
                 ),
             )
-            row = connection.execute("SELECT * FROM evaluation_cases WHERE id = ?", (case_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM evaluation_cases WHERE id = ?", (case_id,)
+            ).fetchone()
             assert row is not None
             return self._evaluation_case_item(row)
 
@@ -820,12 +962,18 @@ class PlatformStore:
     def list_evaluation_cases(self, suite_id: str) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(
-                "SELECT * FROM evaluation_cases WHERE suite_id = ? ORDER BY created_at", (suite_id,)
+                "SELECT * FROM evaluation_cases WHERE suite_id = ? ORDER BY created_at",
+                (suite_id,),
             ).fetchall()
             return [self._evaluation_case_item(row) for row in rows]
 
     def record_evaluation_result(
-        self, suite_id: str, case_id: str, status: str, actual: dict[str, Any], detail: str
+        self,
+        suite_id: str,
+        case_id: str,
+        status: str,
+        actual: dict[str, Any],
+        detail: str,
     ) -> dict[str, Any]:
         result_id = str(uuid.uuid4())
         now = self._now()
@@ -835,7 +983,11 @@ class PlatformStore:
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (result_id, suite_id, case_id, status, self._json(actual), detail, now),
             )
-            item = dict(connection.execute("SELECT * FROM evaluation_results WHERE id = ?", (result_id,)).fetchone())
+            item = dict(
+                connection.execute(
+                    "SELECT * FROM evaluation_results WHERE id = ?", (result_id,)
+                ).fetchone()
+            )
             item["actual"] = self._parse_json(item.pop("actual_json"))
             return item
 
@@ -852,33 +1004,51 @@ class PlatformStore:
             connection.execute(
                 """INSERT INTO channel_adapters (id, name, adapter_type, config_json, enabled, created_at, updated_at)
                    VALUES (?, ?, ?, ?, 0, ?, ?)""",
-                (adapter_id, payload["name"], payload["adapter_type"], self._json(payload.get("config")), now, now),
+                (
+                    adapter_id,
+                    payload["name"],
+                    payload["adapter_type"],
+                    self._json(payload.get("config")),
+                    now,
+                    now,
+                ),
             )
-            row = connection.execute("SELECT * FROM channel_adapters WHERE id = ?", (adapter_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM channel_adapters WHERE id = ?", (adapter_id,)
+            ).fetchone()
             assert row is not None
             return self._adapter_item(row)
 
     def list_channel_adapters(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._connection.execute("SELECT * FROM channel_adapters ORDER BY name").fetchall()
+            rows = self._connection.execute(
+                "SELECT * FROM channel_adapters ORDER BY name"
+            ).fetchall()
             return [self._adapter_item(row) for row in rows]
 
     def get_channel_adapter(self, adapter_id: str) -> dict[str, Any]:
         with self._lock:
-            row = self._connection.execute("SELECT * FROM channel_adapters WHERE id = ?", (adapter_id,)).fetchone()
+            row = self._connection.execute(
+                "SELECT * FROM channel_adapters WHERE id = ?", (adapter_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"channel adapter {adapter_id} does not exist")
             return self._adapter_item(row)
 
-    def set_channel_adapter_enabled(self, adapter_id: str, enabled: bool) -> dict[str, Any]:
+    def set_channel_adapter_enabled(
+        self, adapter_id: str, enabled: bool
+    ) -> dict[str, Any]:
         now = self._now()
         with self._transaction() as connection:
             cursor = connection.execute(
-                "UPDATE channel_adapters SET enabled = ?, updated_at = ? WHERE id = ?", (enabled, now, adapter_id)
+                "UPDATE channel_adapters SET enabled = ?, updated_at = ? WHERE id = ?",
+                (enabled, now, adapter_id),
             )
             if cursor.rowcount == 0:
                 raise KeyError(f"channel adapter {adapter_id} does not exist")
-            row = connection.execute("SELECT * FROM channel_adapters WHERE id = ?", (adapter_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM channel_adapters WHERE id = ?", (adapter_id,)
+            ).fetchone()
             assert row is not None
             return self._adapter_item(row)
 
@@ -889,9 +1059,13 @@ class PlatformStore:
         identity_id = str(uuid.uuid4())
         now = self._now()
         with self._transaction() as connection:
-            adapter = connection.execute("SELECT id FROM channel_adapters WHERE id = ?", (payload["adapter_id"],)).fetchone()
+            adapter = connection.execute(
+                "SELECT id FROM channel_adapters WHERE id = ?", (payload["adapter_id"],)
+            ).fetchone()
             if not adapter:
-                raise KeyError(f"channel adapter {payload['adapter_id']} does not exist")
+                raise KeyError(
+                    f"channel adapter {payload['adapter_id']} does not exist"
+                )
             connection.execute(
                 """INSERT INTO external_identities
                    (id, adapter_id, external_subject, user_id, allowed_profile_id, session_scope, status, created_at)
@@ -906,20 +1080,31 @@ class PlatformStore:
                     now,
                 ),
             )
-            row = connection.execute("SELECT * FROM external_identities WHERE id = ?", (identity_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM external_identities WHERE id = ?", (identity_id,)
+            ).fetchone()
             assert row is not None
             return self._identity_item(row)
 
-    def set_external_identity_status(self, identity_id: str, status: str) -> dict[str, Any]:
+    def set_external_identity_status(
+        self, identity_id: str, status: str
+    ) -> dict[str, Any]:
         with self._transaction() as connection:
-            cursor = connection.execute("UPDATE external_identities SET status = ? WHERE id = ?", (status, identity_id))
+            cursor = connection.execute(
+                "UPDATE external_identities SET status = ? WHERE id = ?",
+                (status, identity_id),
+            )
             if cursor.rowcount == 0:
                 raise KeyError(f"external identity {identity_id} does not exist")
-            row = connection.execute("SELECT * FROM external_identities WHERE id = ?", (identity_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM external_identities WHERE id = ?", (identity_id,)
+            ).fetchone()
             assert row is not None
             return self._identity_item(row)
 
-    def resolve_external_identity(self, adapter_id: str, external_subject: str) -> dict[str, Any] | None:
+    def resolve_external_identity(
+        self, adapter_id: str, external_subject: str
+    ) -> dict[str, Any] | None:
         with self._lock:
             row = self._connection.execute(
                 """SELECT i.* FROM external_identities AS i
@@ -936,26 +1121,42 @@ class PlatformStore:
             connection.execute(
                 """INSERT INTO rooms (id, name, description, mission_id, created_by, created_at, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (room_id, payload["name"], payload["description"], payload.get("mission_id"), created_by, now, now),
+                (
+                    room_id,
+                    payload["name"],
+                    payload["description"],
+                    payload.get("mission_id"),
+                    created_by,
+                    now,
+                    now,
+                ),
             )
             connection.execute(
                 "INSERT INTO room_members (room_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)",
                 (room_id, created_by, now),
             )
-            row = connection.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM rooms WHERE id = ?", (room_id,)
+            ).fetchone()
             assert row is not None
             return dict(row)
 
     def list_rooms(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._connection.execute("SELECT * FROM rooms ORDER BY updated_at DESC").fetchall()
+            rows = self._connection.execute(
+                "SELECT * FROM rooms ORDER BY updated_at DESC"
+            ).fetchall()
             return [dict(row) for row in rows]
 
-    def create_artifact(self, room_id: str, payload: dict[str, Any], created_by: str) -> dict[str, Any]:
+    def create_artifact(
+        self, room_id: str, payload: dict[str, Any], created_by: str
+    ) -> dict[str, Any]:
         artifact_id = str(uuid.uuid4())
         now = self._now()
         with self._transaction() as connection:
-            room = connection.execute("SELECT id FROM rooms WHERE id = ?", (room_id,)).fetchone()
+            room = connection.execute(
+                "SELECT id FROM rooms WHERE id = ?", (room_id,)
+            ).fetchone()
             if not room:
                 raise KeyError(f"room {room_id} does not exist")
             connection.execute(
@@ -974,15 +1175,22 @@ class PlatformStore:
                     now,
                 ),
             )
-            connection.execute("UPDATE rooms SET updated_at = ? WHERE id = ?", (now, room_id))
-            item = dict(connection.execute("SELECT * FROM artifacts WHERE id = ?", (artifact_id,)).fetchone())
+            connection.execute(
+                "UPDATE rooms SET updated_at = ? WHERE id = ?", (now, room_id)
+            )
+            item = dict(
+                connection.execute(
+                    "SELECT * FROM artifacts WHERE id = ?", (artifact_id,)
+                ).fetchone()
+            )
             item["content"] = self._parse_json(item.pop("content_json"))
             return item
 
     def list_room_artifacts(self, room_id: str) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(
-                "SELECT * FROM artifacts WHERE room_id = ? ORDER BY created_at DESC", (room_id,)
+                "SELECT * FROM artifacts WHERE room_id = ? ORDER BY created_at DESC",
+                (room_id,),
             ).fetchall()
             items = []
             for row in rows:
@@ -996,13 +1204,23 @@ class PlatformStore:
         item["manifest"] = self._parse_json(item.pop("manifest_json"))
         return item
 
-    def stage_capability_pack(self, payload: dict[str, Any], installed_by: str) -> dict[str, Any]:
+    def stage_capability_pack(
+        self, payload: dict[str, Any], installed_by: str
+    ) -> dict[str, Any]:
         pack_id = str(uuid.uuid4())
         now = self._now()
         manifest = payload["manifest"]
-        signed_manifest = {key: value for key, value in manifest.items() if key != "integrity"}
-        content_digest = hashlib.sha256(self._json(signed_manifest).encode()).hexdigest()
-        verification = "verified" if manifest.get("integrity", {}).get("sha256") == content_digest else "unverified"
+        signed_manifest = {
+            key: value for key, value in manifest.items() if key != "integrity"
+        }
+        content_digest = hashlib.sha256(
+            self._json(signed_manifest).encode()
+        ).hexdigest()
+        verification = (
+            "verified"
+            if manifest.get("integrity", {}).get("sha256") == content_digest
+            else "unverified"
+        )
         with self._transaction() as connection:
             connection.execute(
                 """INSERT INTO capability_packs
@@ -1022,21 +1240,31 @@ class PlatformStore:
                     now,
                 ),
             )
-            row = connection.execute("SELECT * FROM capability_packs WHERE id = ?", (pack_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM capability_packs WHERE id = ?", (pack_id,)
+            ).fetchone()
             assert row is not None
             return self._pack_item(row)
 
     def list_capability_packs(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._connection.execute("SELECT * FROM capability_packs ORDER BY updated_at DESC").fetchall()
+            rows = self._connection.execute(
+                "SELECT * FROM capability_packs ORDER BY updated_at DESC"
+            ).fetchall()
             return [self._pack_item(row) for row in rows]
 
     def decide_capability_pack(self, pack_id: str, decision: str) -> dict[str, Any]:
-        status_map = {"activate": "active", "disable": "disabled", "rollback": "rolled_back"}
+        status_map = {
+            "activate": "active",
+            "disable": "disabled",
+            "rollback": "rolled_back",
+        }
         next_status = status_map[decision]
         now = self._now()
         with self._transaction() as connection:
-            row = connection.execute("SELECT * FROM capability_packs WHERE id = ?", (pack_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM capability_packs WHERE id = ?", (pack_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"capability pack {pack_id} does not exist")
             if decision == "activate" and row["verification_status"] != "verified":
@@ -1045,7 +1273,9 @@ class PlatformStore:
                 "UPDATE capability_packs SET activation_status = ?, updated_at = ? WHERE id = ?",
                 (next_status, now, pack_id),
             )
-            updated = connection.execute("SELECT * FROM capability_packs WHERE id = ?", (pack_id,)).fetchone()
+            updated = connection.execute(
+                "SELECT * FROM capability_packs WHERE id = ?", (pack_id,)
+            ).fetchone()
             assert updated is not None
             return self._pack_item(updated)
 
@@ -1085,7 +1315,9 @@ class PlatformStore:
                     now,
                 ),
             )
-            row = connection.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM approvals WHERE id = ?", (approval_id,)
+            ).fetchone()
             assert row is not None
             return self._approval_item(row)
 
@@ -1097,10 +1329,13 @@ class PlatformStore:
             )
             if status_filter:
                 rows = self._connection.execute(
-                    "SELECT * FROM approvals WHERE status = ? ORDER BY created_at DESC", (status_filter,)
+                    "SELECT * FROM approvals WHERE status = ? ORDER BY created_at DESC",
+                    (status_filter,),
                 ).fetchall()
             else:
-                rows = self._connection.execute("SELECT * FROM approvals ORDER BY created_at DESC").fetchall()
+                rows = self._connection.execute(
+                    "SELECT * FROM approvals ORDER BY created_at DESC"
+                ).fetchall()
             return [self._approval_item(row) for row in rows]
 
     def decide_approval(
@@ -1108,20 +1343,27 @@ class PlatformStore:
     ) -> dict[str, Any]:
         now = self._now()
         with self._transaction() as connection:
-            row = connection.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM approvals WHERE id = ?", (approval_id,)
+            ).fetchone()
             if not row:
                 raise KeyError(f"approval {approval_id} does not exist")
             if row["status"] != "pending":
                 raise ValueError(f"approval {approval_id} is already {row['status']}")
             if row["expires_at"] < now:
-                connection.execute("UPDATE approvals SET status = 'expired' WHERE id = ?", (approval_id,))
+                connection.execute(
+                    "UPDATE approvals SET status = 'expired' WHERE id = ?",
+                    (approval_id,),
+                )
                 raise ValueError(f"approval {approval_id} has expired")
             connection.execute(
                 """UPDATE approvals SET status = ?, decided_by = ?, decision_reason = ?, decided_at = ?
                    WHERE id = ?""",
                 (decision, decided_by, reason, now, approval_id),
             )
-            updated = connection.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+            updated = connection.execute(
+                "SELECT * FROM approvals WHERE id = ?", (approval_id,)
+            ).fetchone()
             assert updated is not None
             return self._approval_item(updated)
 
@@ -1158,7 +1400,11 @@ class PlatformStore:
                     now,
                 ),
             )
-            return dict(connection.execute("SELECT * FROM action_receipts WHERE id = ?", (receipt_id,)).fetchone())
+            return dict(
+                connection.execute(
+                    "SELECT * FROM action_receipts WHERE id = ?", (receipt_id,)
+                ).fetchone()
+            )
 
     def close(self) -> None:
         with self._lock:

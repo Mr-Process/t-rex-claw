@@ -45,7 +45,9 @@ class VectorMemorySystem:
     async def _embed(self, text: str) -> list[float]:
         """Create a local embedding through the configured Ollama endpoint."""
 
-        async with httpx.AsyncClient(timeout=self.settings.request_timeout_seconds) as client:
+        async with httpx.AsyncClient(
+            timeout=self.settings.request_timeout_seconds
+        ) as client:
             response = await client.post(
                 f"{self.settings.ollama_base_url}/api/embed",
                 json={"model": self.settings.embedding_model, "input": text},
@@ -109,7 +111,9 @@ class VectorMemorySystem:
         )
         return point_id
 
-    async def search(self, session_id: str, query: str, limit: int | None = None) -> list[RetrievedMemory]:
+    async def search(
+        self, session_id: str, query: str, limit: int | None = None
+    ) -> list[RetrievedMemory]:
         """Retrieve only context belonging to the caller's session namespace."""
 
         if not self.settings.memory_enabled:
@@ -158,7 +162,9 @@ class VectorMemorySystem:
             )
             if not exists:
                 return MemoryStatsResponse(
-                    status="ready", collection=self.settings.memory_collection, points_count=0
+                    status="ready",
+                    collection=self.settings.memory_collection,
+                    points_count=0,
                 )
             collection = await asyncio.to_thread(
                 self.client.get_collection, self.settings.memory_collection

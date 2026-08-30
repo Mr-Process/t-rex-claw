@@ -12,7 +12,13 @@ from core.schemas import AgentIntent, AgentRunRequest
 Role = Literal["owner", "operator", "viewer", "agent"]
 RiskClass = Literal["read", "write", "privileged"]
 RunStatus = Literal[
-    "queued", "planning", "running", "awaiting_approval", "succeeded", "failed", "cancelled"
+    "queued",
+    "planning",
+    "running",
+    "awaiting_approval",
+    "succeeded",
+    "failed",
+    "cancelled",
 ]
 
 
@@ -205,7 +211,9 @@ class ExternalIdentityCreate(BaseModel):
     external_subject: str = Field(min_length=1, max_length=256)
     user_id: str | None = None
     allowed_profile_id: str | None = None
-    session_scope: Literal["per_identity", "per_channel_identity"] = "per_channel_identity"
+    session_scope: Literal["per_identity", "per_channel_identity"] = (
+        "per_channel_identity"
+    )
 
 
 class RoomCreate(BaseModel):

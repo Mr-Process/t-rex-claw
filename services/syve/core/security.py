@@ -59,9 +59,7 @@ async def enforce_rate_limit(request: Request) -> None:
 
 async def require_api_key(
     request: Request,
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
-    ],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> None:
     """Require a bearer key whenever a key is configured or production is selected."""
 
@@ -69,7 +67,9 @@ async def require_api_key(
     if not configured_key and settings.environment != "production":
         return
 
-    supplied_key = credentials.credentials if credentials else request.headers.get("X-API-Key")
+    supplied_key = (
+        credentials.credentials if credentials else request.headers.get("X-API-Key")
+    )
     if not supplied_key or not hmac.compare_digest(supplied_key, configured_key or ""):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

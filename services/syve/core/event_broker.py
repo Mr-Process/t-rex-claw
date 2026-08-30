@@ -16,7 +16,9 @@ class EventBroker:
     """Fan out newly persisted events to run-specific subscribers."""
 
     def __init__(self) -> None:
-        self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = defaultdict(set)
+        self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = defaultdict(
+            set
+        )
         self._lock = asyncio.Lock()
 
     async def publish(self, event: dict[str, Any]) -> None:
