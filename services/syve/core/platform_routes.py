@@ -234,7 +234,7 @@ async def create_external_identity(
         raise not_found(exc) from exc
 
 
-@router.post("/channels/identities/{identity_id}/activate")
+@router.post("/channels/identities/{identity_id}/activate", deprecated=True)
 async def activate_external_identity(identity_id: str, platform: PlatformDependency) -> dict[str, object]:
     try:
         return platform.store.set_external_identity_status(identity_id, "active")
