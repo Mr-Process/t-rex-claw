@@ -40,4 +40,4 @@ jobs:
         run: bash -n install.sh scripts/autolife.sh scripts/health-check.sh scripts/backup.sh
 
       - name: Render Compose configuration
-        run: docker compose --env-file .env.template -f docker-compose.production.yml config --quiet
+        run: cp .env.template .env && docker compose --env-file .env -f docker-compose.production.yml config --quiet
