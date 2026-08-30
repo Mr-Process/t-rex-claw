@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     api_key: str | None = Field(default=None, min_length=32)
-    cors_origins: list[AnyHttpUrl] = Field(default_factory=list)
+    cors_origins: list[str] = Field(default_factory=list)
     max_prompt_chars: int = Field(default=12_000, ge=256, le=100_000)
     max_concurrent_runs: int = Field(default=4, ge=1, le=32)
     request_timeout_seconds: float = Field(default=90.0, ge=5, le=300)
