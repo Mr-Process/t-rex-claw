@@ -524,7 +524,7 @@ class PlatformStore:
             if missing:
                 # To match the behavior of get_capability which raises KeyError for the first missing one
                 # we can just raise it for any missing one
-                raise KeyError(f"capability {list(missing)[0]} does not exist")
+                raise KeyError(f"capability {next(iter(missing))} does not exist")
             return capabilities
 
     def get_capability(self, capability_id: str) -> dict[str, Any]:
