@@ -78,16 +78,26 @@ class MultiAgentRouter:
             return self.agents[requested_intent]
 
         text = prompt.lower()
-        if any(word in text for word in ("code", "program", "debug", "function", "python", "docker")):
+        if any(
+            word in text
+            for word in ("code", "program", "debug", "function", "python", "docker")
+        ):
             return self.agents[AgentIntent.CODE]
-        if any(word in text for word in ("research", "search", "find", "learn", "compare")):
+        if any(
+            word in text for word in ("research", "search", "find", "learn", "compare")
+        ):
             return self.agents[AgentIntent.RESEARCH]
-        if any(word in text for word in ("plan", "task", "schedule", "organize", "roadmap")):
+        if any(
+            word in text for word in ("plan", "task", "schedule", "organize", "roadmap")
+        ):
             return self.agents[AgentIntent.TASK]
         return self.agents[AgentIntent.MESSAGING]
 
     def _build_prompt(
-        self, agent: AgentSpec, user_prompt: str, retrieved_memory: list[RetrievedMemory]
+        self,
+        agent: AgentSpec,
+        user_prompt: str,
+        retrieved_memory: list[RetrievedMemory],
     ) -> str:
         memory_context = ""
         if retrieved_memory:
@@ -115,7 +125,9 @@ class MultiAgentRouter:
             span.set_attribute("gen_ai.request.model", agent.model)
             span.set_attribute("gen_ai.operation.name", "chat")
             try:
-                async with httpx.AsyncClient(timeout=self.settings.request_timeout_seconds) as client:
+                async with httpx.AsyncClient(
+                    timeout=self.settings.request_timeout_seconds
+                ) as client:
                     response = await client.post(
                         f"{self.settings.ollama_base_url}/api/generate",
                         json={
@@ -132,12 +144,19 @@ class MultiAgentRouter:
                     payload = response.json()
             except httpx.HTTPError as exc:
                 span.record_exception(exc)
-                raise ModelUnavailableError("Local model provider is unavailable") from exc
+                raise ModelUnavailableError(
+                    "Local model provider is unavailable"
+                ) from exc
 
             text = str(payload.get("response", "")).strip()
             if not text:
-                raise ModelUnavailableError("Local model provider returned an empty response")
-            span.set_attribute("gen_ai.response.finish_reasons", str(payload.get("done_reason", "stop")))
+                raise ModelUnavailableError(
+                    "Local model provider returned an empty response"
+                )
+            span.set_attribute(
+                "gen_ai.response.finish_reasons",
+                str(payload.get("done_reason", "stop")),
+            )
             return text, str(payload.get("done_reason", "stop"))
 
     async def execute(
@@ -169,7 +188,9 @@ class MultiAgentRouter:
                     try:
                         await self.memory.add(request.session_id, item)
                     except Exception as exc:  # noqa: BLE001 - explicit memory is best-effort, never blocking a turn.
-                        logger.warning("memory write skipped for run %s: %s", run_id, exc)
+                        logger.warning(
+                            "memory write skipped for run %s: %s", run_id, exc
+                        )
 
                 retrieved = (
                     await self.memory.search(request.session_id, request.prompt)
@@ -204,7 +225,11 @@ class MultiAgentRouter:
         """Return public specialist metadata without leaking prompts or credentials."""
 
         return [
-            {"name": spec.intent.value, "model": spec.model, "description": spec.description}
+            {
+                "name": spec.intent.value,
+                "model": spec.model,
+                "description": spec.description,
+            }
             for spec in self.agents.values()
         ]
 

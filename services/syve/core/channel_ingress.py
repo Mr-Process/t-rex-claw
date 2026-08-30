@@ -28,7 +28,10 @@ class InboundChannelMessage(BaseModel):
 def get_platform(request: Request) -> PlatformService:
     service = getattr(request.app.state, "platform", None)
     if service is None:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="platform is unavailable")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="platform is unavailable",
+        )
     return service
 
 
@@ -55,9 +58,13 @@ async def receive_channel_message(
     try:
         adapter = platform.store.get_channel_adapter(adapter_id)
     except KeyError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
     if not adapter["enabled"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="channel adapter is disabled")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="channel adapter is disabled"
+        )
 
     secret_env = adapter["config"].get("signing_secret_env")
     if not isinstance(secret_env, str) or not secret_env:
@@ -68,22 +75,35 @@ async def receive_channel_message(
     secret = os.getenv(secret_env)
     raw_body = await request.body()
     if not secret or not _verify_signature(secret, raw_body, x_trex_signature):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid channel signature")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid channel signature"
+        )
 
-    identity = platform.store.resolve_external_identity(adapter_id, payload.external_subject)
+    identity = platform.store.resolve_external_identity(
+        adapter_id, payload.external_subject
+    )
     if identity is None or not identity["allowed_profile_id"]:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="external identity is not paired to an agent profile")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="external identity is not paired to an agent profile",
+        )
 
     subject_hash = hashlib.sha256(payload.external_subject.encode()).hexdigest()[:20]
-    actor = platform.store.ensure_user(f"channel-{adapter_id[:8]}-{subject_hash}", role="agent")
-    session_scope = "channel" if identity["session_scope"] == "per_channel_identity" else "identity"
+    actor = platform.store.ensure_user(
+        f"channel-{adapter_id[:8]}-{subject_hash}", role="agent"
+    )
+    session_scope = (
+        "channel" if identity["session_scope"] == "per_channel_identity" else "identity"
+    )
     session_id = f"{session_scope}:{adapter_id}:{subject_hash}"
     if payload.thread_id:
         session_id = f"{session_id}:{payload.thread_id}"
 
     try:
         run = await platform.submit_run(
-            request=AgentRunRequest(prompt=payload.message, session_id=session_id, intent=payload.intent),
+            request=AgentRunRequest(
+                prompt=payload.message, session_id=session_id, intent=payload.intent
+            ),
             profile_id=identity["allowed_profile_id"],
             mission_id=None,
             mission_title=f"Inbound {adapter['name']} message",
@@ -91,5 +111,11 @@ async def receive_channel_message(
             created_by=actor["id"],
         )
     except (KeyError, PermissionError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-    return {"run_id": run["id"], "status": run["status"], "session_id": run["session_id"]}
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    return {
+        "run_id": run["id"],
+        "status": run["status"],
+        "session_id": run["session_id"],
+    }

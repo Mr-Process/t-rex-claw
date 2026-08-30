@@ -62,7 +62,9 @@ class Settings(BaseSettings):
     approval_ttl_minutes: int = Field(default=30, ge=1, le=1_440)
     max_event_payload_chars: int = Field(default=20_000, ge=512, le=100_000)
 
-    @field_validator("api_key", "qdrant_api_key", "otel_exporter_otlp_endpoint", mode="before")
+    @field_validator(
+        "api_key", "qdrant_api_key", "otel_exporter_otlp_endpoint", mode="before"
+    )
     @classmethod
     def empty_optional_values_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():

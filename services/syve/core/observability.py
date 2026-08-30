@@ -28,7 +28,9 @@ def configure_telemetry(app: FastAPI, settings: Settings) -> None:
     if not settings.telemetry_enabled:
         return
     if not settings.otel_exporter_otlp_endpoint:
-        logger.warning("telemetry disabled: OTEL_EXPORTER_OTLP_ENDPOINT is not configured")
+        logger.warning(
+            "telemetry disabled: OTEL_EXPORTER_OTLP_ENDPOINT is not configured"
+        )
         return
 
     try:
@@ -42,7 +44,9 @@ def configure_telemetry(app: FastAPI, settings: Settings) -> None:
             )
         )
         endpoint = f"{str(settings.otel_exporter_otlp_endpoint).rstrip('/')}/v1/traces"
-        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
+        provider.add_span_processor(
+            BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint))
+        )
         trace.set_tracer_provider(provider)
         FastAPIInstrumentor.instrument_app(app, excluded_urls="health,ready")
         logger.info("OpenTelemetry tracing enabled")
